@@ -1,44 +1,44 @@
 <p align="center">
-  <a href="./README.md">中文</a> | <a href="./README_EN.md">English</a>
+  <a href="./README_CN.md">中文</a> | <a href="./README.md">English</a>
 </p>
 
 # Kick Miner Pro
 
-自动化的 Kick.com 掉宝（Drops）挂机工具，支持智能优先级调度、多账户管理和 Web 控制面板。
+An automated Kick.com Drops farming tool with smart priority scheduling, multi-account management, and a Web control panel.
 
 ---
 
-## 功能特性
+## Features
 
-- 🎯 **智能优先级调度** — Team 掉宝优先，按截止时间和观看时长自动排序
-- 🔄 **自动领取奖励** — 检测到奖励完成后自动 Claim
-- 🖥️ **Web 控制面板** — 可视化管理优先级列表、查看实时日志
-- 🐳 **Docker 一键部署** — 支持 x86/ARM 架构
-- 🍪 **浏览器 Cookie 导入** — 直接使用浏览器登录态
-- 📊 **多账户支持** — 同一镜像运行多个实例，互不干扰
+- 🎯 **Smart Priority Scheduling** — Team drops first, auto-sorted by deadline and watch duration
+- 🔄 **Auto-Claim Rewards** — Automatically claims completed rewards
+- 🖥️ **Web Control Panel** — Visual priority management and real-time logs
+- 🐳 **One-Click Docker Deploy** — Supports x86/ARM architectures
+- 🍪 **Browser Cookie Import** — Use your browser login session directly
+- 📊 **Multi-Account Support** — Run multiple instances with the same image
 
 ---
 
-## 优先级逻辑
+## Priority Logic
 
 ```
-1. 用户手动设置的优先主播
-2. Team 掉宝（按以下规则排序）：
-   ├─ 即将到期（截止时间最短）→ 最高优先级
-   ├─ 观看时间最短（required_units 最小）→ 中优先级
-   └─ 普通 Team 掉宝 → 最低优先级
-3. General 掉宝（自动跟进）
-4. 随机主播兜底
+1. User-configured priority streamers
+2. Team drops (sorted by):
+   ├─ Ending soonest (shortest deadline) → Highest priority
+   ├─ Shortest watch time (min required_units) → Medium priority
+   └─ Normal team drops → Lowest priority
+3. General drops (auto follow)
+4. Random streamer fallback
 ```
 
 ---
 
-## 快速开始
+## Quick Start
 
-### Docker 部署
+### Docker Deploy
 
 ```bash
-# 直接部署（海外服务器）
+# Direct deploy (overseas server)
 docker run -d \
   --name kick-miner \
   --restart unless-stopped \
@@ -47,7 +47,7 @@ docker run -d \
   -e TZ=Asia/Shanghai \
   hugoabu/kick-miner:1.0.1
 
-# 国内服务器需要加代理
+# China mainland server — add proxy
 docker run -d \
   --name kick-miner \
   --restart unless-stopped \
@@ -74,113 +74,113 @@ services:
       - ./data:/app/data
     environment:
       - TZ=Asia/Shanghai
-      # 国内服务器取消下面两行注释
+      # Uncomment below for China mainland server
       # - HTTP_PROXY=http://your-proxy:7890
       # - HTTPS_PROXY=http://your-proxy:7890
 ```
 
-### 多账户部署
+### Multi-Account Deploy
 
 ```bash
-# 用户 1
+# User 1
 docker run -d --name user1 -p 3200:8080 -v ./data_user1:/app/data hugoabu/kick-miner:1.0.1
 
-# 用户 2
+# User 2
 docker run -d --name user2 -p 3201:8080 -v ./data_user2:/app/data hugoabu/kick-miner:1.0.1
 
-# 用户 3
+# User 3
 docker run -d --name user3 -p 3202:8080 -v ./data_user3:/app/data hugoabu/kick-miner:1.0.1
 ```
 
 ---
 
-## Cookie 配置
+## Cookie Setup
 
-### 第一步：安装浏览器插件
+### Step 1: Install Browser Extension
 
-安装 "Get cookies.txt LOCALLY" 插件，用于导出 Kick.com 的 Cookie：
+Install the "Get cookies.txt LOCALLY" extension to export Kick.com cookies:
 
-| 浏览器 | 下载地址 |
-|--------|---------|
+| Browser | Download |
+|---------|----------|
 | Chrome / Brave / Edge | [Chrome Web Store](https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc) |
-| 国内镜像 | [crxsoso.com](https://www.crxsoso.com/webstore/detail/cclelndahbckbenkjhflpdbgdldlbecc) |
+| China Mirror | [crxsoso.com](https://www.crxsoso.com/webstore/detail/cclelndahbckbenkjhflpdbgdldlbecc) |
 
-### 第二步：登录 Kick 账号
+### Step 2: Log into Kick
 
-在浏览器中登录已绑定 Steam 的 Kick 账号：https://kick.com
+Log into your Kick account (must be linked with Steam): https://kick.com
 
-### 第三步：导出 Cookie
+### Step 3: Export Cookie
 
-1. 打开 https://kick.com
-2. 点击浏览器工具栏中的插件图标
-3. 点击 **「Export ALL cookies」** 导出全部 Cookie
+1. Open https://kick.com
+2. Click the extension icon in the browser toolbar
+3. Click **「Export ALL cookies」** to export all cookies
 
-![Cookie 导出示意图](https://img.sunkme.com/i/2026/06/6a2645b115356.webp)
+![Cookie Export](https://img.sunkme.com/i/2026/06/6a2645b115356.webp)
 
-### 第四步：导入 Cookie
+### Step 4: Import Cookie
 
-支持两种导入方式：
+Two methods are supported:
 
-**方式 A（推荐）— Web 面板导入：**
+**Method A (Recommended) — Web Panel Import:**
 
-打开 Web 控制面板 `http://your-server:3200`，将复制的 Cookie 文本粘贴到输入框，点击保存即可。无需手动管理文件。
+Open the Web control panel at `http://your-server:3200`, paste the copied cookie text into the input field, and click save. No manual file management needed.
 
-**方式 B — 文件导入：**
+**Method B — File Import:**
 
-将导出的 `cookies.txt` 放入 Docker 挂载的数据目录中：
+Place the exported `cookies.txt` into the Docker-mounted data directory:
 
 ```bash
-# 复制到数据目录
+# Copy to data directory
 cp cookies.txt ./data_user1/cookies.txt
 ```
 
-容器启动时会自动加载该文件。
+The container will automatically load the file on startup.
 
-> ⚠️ Cookie 仅保存在本地，不会上传到任何外部服务器。
-
----
-
-## Web 控制面板
-
-访问 `http://your-server:3200` 打开控制面板：
-
-- 查看当前挂机状态和实时日志
-- 管理优先级主播列表
-- 手动启停 Farmer
-- 查看 Campaign 列表和奖励进度
+> ⚠️ Cookies are stored locally only — no data is sent to external servers.
 
 ---
 
-## 环境变量
+## Web Control Panel
 
-| 变量 | 说明 | 默认值 |
+Visit `http://your-server:3200` to open the panel:
+
+- View farming status and real-time logs
+- Manage priority streamer list
+- Start/stop farmer manually
+- View campaigns and reward progress
+
+---
+
+## Environment Variables
+
+| Variable | Description | Default |
 |------|------|--------|
-| `PORT` | Web 服务端口 | `8080` |
-| `TZ` | 时区 | `UTC` |
-| `HTTP_PROXY` | HTTP 代理 | - |
-| `HTTPS_PROXY` | HTTPS 代理 | - |
-| `KICK_CLIENT_TOKEN` | Kick WebSocket Token | 内置默认值 |
+| `PORT` | Web service port | `8080` |
+| `TZ` | Timezone | `UTC` |
+| `HTTP_PROXY` | HTTP proxy | - |
+| `HTTPS_PROXY` | HTTPS proxy | - |
+| `KICK_CLIENT_TOKEN` | Kick WebSocket Token | Built-in default |
 
 ---
 
-## 架构说明
+## Architecture
 
 ```
 /app
 ├── src/
-│   ├── farmer.py      # 核心调度逻辑
-│   ├── client.py      # Kick API 客户端
-│   ├── state.py       # 应用状态管理
-│   ├── cookies.py     # Cookie 加载与解析
-│   ├── config.py      # 配置与路径定义
+│   ├── farmer.py      # Core scheduling logic
+│   ├── client.py      # Kick API client
+│   ├── state.py       # Application state management
+│   ├── cookies.py     # Cookie loader and parser
+│   ├── config.py      # Config and path definitions
 │   └── web/
-│       └── app.py     # Flask Web 服务
+│       └── app.py     # Flask web service
 ├── webui/
 │   ├── templates/
-│   │   └── index.html # Web 面板页面
+│   │   └── index.html # Web panel page
 │   └── static/
-│       ├── app.js     # 前端逻辑
-│       └── styles.css # 样式
+│       ├── app.js     # Frontend logic
+│       └── styles.css # Styles
 ├── Dockerfile
 └── requirements.txt
 ```
