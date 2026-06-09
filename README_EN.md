@@ -85,11 +85,47 @@ docker run -d --name user3 -p 3202:8080 -v ./data_user3:/app/data hugoabu/kick-m
 
 ## Cookie Setup
 
-Export your Kick.com browser cookie as `cookies.txt` into the data directory, or upload via the Web panel.
+### Step 1: Install Browser Extension
 
-Supported formats:
-- Netscape format (`cookies.txt`)
-- JSON format (`session_token` field)
+Install the "Get cookies.txt LOCALLY" extension to export Kick.com cookies:
+
+| Browser | Download |
+|---------|----------|
+| Chrome / Brave / Edge | [Chrome Web Store](https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc) |
+| China Mirror | [crxsoso.com](https://www.crxsoso.com/webstore/detail/cclelndahbckbenkjhflpdbgdldlbecc) |
+
+### Step 2: Log into Kick
+
+Log into your Kick account (must be linked with Steam): https://kick.com
+
+### Step 3: Export Cookie
+
+1. Open https://kick.com
+2. Click the extension icon in the browser toolbar
+3. Click **「Export ALL cookies」** to export all cookies
+
+![Cookie Export](https://img.sunkme.com/i/2026/06/6a2645b115356.webp)
+
+### Step 4: Import Cookie
+
+Two methods are supported:
+
+**Method A (Recommended) — Web Panel Import:**
+
+Open the Web control panel at `http://your-server:3200`, paste the copied cookie text into the input field, and click save. No manual file management needed.
+
+**Method B — File Import:**
+
+Place the exported `cookies.txt` into the Docker-mounted data directory:
+
+```bash
+# Copy to data directory
+cp cookies.txt ./data_user1/cookies.txt
+```
+
+The container will automatically load the file on startup.
+
+> ⚠️ Cookies are stored locally only — no data is sent to external servers.
 
 ---
 

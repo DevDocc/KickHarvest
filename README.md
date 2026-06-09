@@ -85,11 +85,47 @@ docker run -d --name user3 -p 3202:8080 -v ./data_user3:/app/data hugoabu/kick-m
 
 ## Cookie 配置
 
-将浏览器中 Kick.com 的 Cookie 导出为 `cookies.txt` 放入数据目录，或通过 Web 面板上传。
+### 第一步：安装浏览器插件
 
-支持的格式：
-- Netscape 格式（`cookies.txt`）
-- JSON 格式（`session_token` 字段）
+安装 "Get cookies.txt LOCALLY" 插件，用于导出 Kick.com 的 Cookie：
+
+| 浏览器 | 下载地址 |
+|--------|---------|
+| Chrome / Brave / Edge | [Chrome Web Store](https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc) |
+| 国内镜像 | [crxsoso.com](https://www.crxsoso.com/webstore/detail/cclelndahbckbenkjhflpdbgdldlbecc) |
+
+### 第二步：登录 Kick 账号
+
+在浏览器中登录已绑定 Steam 的 Kick 账号：https://kick.com
+
+### 第三步：导出 Cookie
+
+1. 打开 https://kick.com
+2. 点击浏览器工具栏中的插件图标
+3. 点击 **「Export ALL cookies」** 导出全部 Cookie
+
+![Cookie 导出示意图](https://img.sunkme.com/i/2026/06/6a2645b115356.webp)
+
+### 第四步：导入 Cookie
+
+支持两种导入方式：
+
+**方式 A（推荐）— Web 面板导入：**
+
+打开 Web 控制面板 `http://your-server:3200`，将复制的 Cookie 文本粘贴到输入框，点击保存即可。无需手动管理文件。
+
+**方式 B — 文件导入：**
+
+将导出的 `cookies.txt` 放入 Docker 挂载的数据目录中：
+
+```bash
+# 复制到数据目录
+cp cookies.txt ./data_user1/cookies.txt
+```
+
+容器启动时会自动加载该文件。
+
+> ⚠️ Cookie 仅保存在本地，不会上传到任何外部服务器。
 
 ---
 
