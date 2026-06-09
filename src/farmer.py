@@ -1,0 +1,516 @@
+import asyncio
+import json
+import logging
+import os
+import time
+from datetime import datetime, timezone
+import http.client
+import ssl
+import concurrent.futures
+
+from src.state import state
+from src.client import KickClient
+from src import config
+from src.cookies import load_session_token, load_cookie_header
+
+logger = logging.getLogger("kick_miner.farmer")
+
+SETTINGS_FILE = str(config.DATA_DIR / "settings.json")
+
+# Thread pool for offloading sync HTTP calls from the async event loop
+_executor = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="http_worker")
+
+# SSL context for HTTPS connections (uses system defaults with proper verification)
+_ssl_ctx = ssl.create_default_context()
+
+
+async def _run_sync(func, *args, **kwargs):
+    """Run a synchronous function in a thread pool to avoid blocking the event loop."""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(_executor, lambda: func(*args, **kwargs))
+
+
+# Use shared cookie loading from src.cookies
+load_cookies = load_session_token
+
+
+def _get_progress(cookies, client):
+    """Fetch progress data and return campaign-level completion info."""
+    token = cookies.get("session_token")
+    if not token:
+        return {}
+    try:
+        headers = {
+            'Authorization': f'Bearer {token}',
+            'Accept': 'application/json',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        }
+        data = client._request(
+            "https://web.kick.com/api/v1/drops/progress",
+            extra_headers=headers,
+        )
+        if not data:
+            return {}
+        progress_list = data if isinstance(data, list) else data.get("data", [])
+        result = {}
+        for item in progress_list:
+            cid = str(item.get("campaign_id") or item.get("id", ""))
+            progress_units = item.get("progress_units", 0)
+            rewards_done = {}
+            for r in item.get("rewards", []):
+                rid = r.get("reward_id") or r.get("id", "")
+                claimed = r.get("claimed", False)
+                required = r.get("required_units", 0)
+                # Use per-reward progress if available, otherwise fall back to campaign-level
+                r_progress = r.get("progress", 0)
+                complete = claimed or (required > 0 and r_progress >= required)
+                rewards_done[rid] = {
+                    "claimed": claimed,
+                    "required": required,
+                    "progress": r_progress,
+                    "complete": complete,
+                }
+            result[cid] = {
+                "progress_units": progress_units,
+                "rewards": rewards_done,
+                "all_complete": all(rd["complete"] for rd in rewards_done.values()) if rewards_done else False,
+            }
+        return result
+    except Exception as e:
+        logger.debug(f"Progress fetch error: {e}")
+        return {}
+
+
+def _is_reward_done(reward, campaign_id, progress_data):
+    """Check if a reward is truly done (claimed OR progress >= required)."""
+    rid = reward.get("id") or reward.get("reward_id", "")
+    # Check claimed field (True = definitely done, False/None = check progress)
+    if reward.get("claimed") is True:
+        return True
+    # Check progress data
+    cam_prog = progress_data.get(str(campaign_id), {})
+    reward_prog = cam_prog.get("rewards", {}).get(str(rid), {})
+    if reward_prog.get("complete"):
+        return True
+    return False
+
+
+def _classify_campaigns(campaigns, progress_data=None):
+    """Split campaigns into specific (has channels) vs general (no channels).
+    
+    Uses progress_data to determine if rewards are truly complete.
+    """
+    if progress_data is None:
+        progress_data = {}
+    specific, general = [], []
+    for c in campaigns:
+        channels = c.get("channels", [])
+        cid = str(c.get("id", ""))
+        unclaimed = [r for r in c.get("rewards", []) if not _is_reward_done(r, cid, progress_data)]
+        if not unclaimed:
+            continue
+        entry = {
+            "campaign": c,
+            "channels": [ch.get("slug") for ch in channels if ch.get("slug")],
+            "unclaimed_count": len(unclaimed),
+            "name": c.get("name", ""),
+        }
+        (specific if channels else general).append(entry)
+    # Team drops: 3-tier priority
+    #   1. Ending soonest (shortest deadline remaining) → highest
+    #   2. Shortest watch time (min required_units) → medium
+    #   3. Normal team drops → lowest
+    now = datetime.now(timezone.utc)
+    def _parse_dt(s):
+        if s:
+            try:
+                return datetime.fromisoformat(s.replace("Z", "+00:00"))
+            except Exception:
+                pass
+        return None
+    def _min_watch_time(entry):
+        """Get minimum required_units (minutes) among unclaimed rewards."""
+        rewards = entry["campaign"].get("rewards", [])
+        units = [r.get("required_units", 0) for r in rewards if r.get("required_units", 0) > 0]
+        return min(units) if units else float('inf')
+    def _team_sort_key(entry):
+        c = entry["campaign"]
+        ends = _parse_dt(c.get("ends_at"))
+        # Tier 1: ending soonest
+        if ends:
+            remaining = (ends - now).total_seconds()
+            if remaining > 0:
+                return (0, remaining, 0)
+        # Tier 2: shortest watch time
+        watch = _min_watch_time(entry)
+        if watch < float('inf'):
+            return (1, watch, entry["unclaimed_count"])
+        # Tier 3: normal
+        return (2, 0, entry["unclaimed_count"])
+    specific.sort(key=_team_sort_key)
+    general.sort(key=_team_sort_key)
+    return specific, general
+
+
+def _post_request(url, headers, body, timeout=10):
+    """Make a POST request using http.client."""
+    from urllib.parse import urlparse
+    parsed = urlparse(url)
+    path = parsed.path + ("?" + parsed.query if parsed.query else "")
+    
+    conn = None
+    try:
+        conn = http.client.HTTPSConnection(parsed.hostname, context=_ssl_ctx, timeout=timeout)
+        conn.request("POST", path, body=body, headers=headers)
+        resp = conn.getresponse()
+        resp_body = resp.read()
+        if resp.status == 200:
+            return json.loads(resp_body)
+        else:
+            logger.warning(f"POST {url} returned {resp.status}: {resp_body[:200]}")
+            return None
+    except Exception as e:
+        logger.error(f"POST request failed: {e}")
+        return None
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
+class Farmer:
+    def __init__(self):
+        self.client = KickClient()
+        self.is_running = False
+        self._run_lock = asyncio.Lock()  # Prevent double-start race condition
+        self._last_claim_check = 0
+        self._claim_check_interval = 30
+        self._claim_fail_cooldown = 300  # 5 minutes cooldown after failure
+        self._claim_failed_file = config.DATA_DIR / "claim_failed.json"
+        self._claim_failed_rewards = self._load_claim_failures()
+        self._claim_task = None
+        self._settings_cache = None
+        self._settings_cache_time = 0
+
+    def _load_claim_failures(self):
+        try:
+            if self._claim_failed_file.exists():
+                with open(self._claim_failed_file) as f:
+                    return json.load(f)
+        except Exception:
+            pass
+        return {}
+
+    def _get_settings(self, max_age=10):
+        """Read settings with caching (default 10s TTL)."""
+        now = time.time()
+        if self._settings_cache is not None and now - self._settings_cache_time < max_age:
+            return self._settings_cache
+        try:
+            with open(SETTINGS_FILE, "r") as f:
+                self._settings_cache = json.load(f)
+                self._settings_cache_time = now
+        except Exception:
+            self._settings_cache = {}
+        return self._settings_cache
+
+    def _save_claim_failure(self, reward_id):
+        self._claim_failed_rewards[reward_id] = time.time()
+        try:
+            with open(self._claim_failed_file, 'w') as f:
+                json.dump(self._claim_failed_rewards, f)
+        except Exception as e:
+            logger.warning(f"Failed to save claim failure record: {e}")
+
+    def _clear_claim_failure(self, reward_id):
+        self._claim_failed_rewards.pop(reward_id, None)
+        try:
+            with open(self._claim_failed_file, 'w') as f:
+                json.dump(self._claim_failed_rewards, f)
+        except Exception as e:
+            logger.warning(f"Failed to update claim failure record: {e}")
+
+    async def _claim_checker(self, cookies):
+        """Background task to check and claim rewards while watching."""
+        while self.is_running and not state.stop_signal:
+            try:
+                await asyncio.sleep(self._claim_check_interval)
+                if self.is_running and not state.stop_signal:
+                    await self._try_claim_rewards(cookies)
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                logger.debug(f"Claim checker error: {e}")
+
+    async def run(self):
+        # Guard against double-start with async lock
+        if self._run_lock.locked():
+            state.log("Farmer is already running.")
+            return
+        async with self._run_lock:
+            if self.is_running:
+                state.log("Farmer is already running.")
+                return
+            state.clear_stop()
+            self.is_running = True
+        state.log("Farmer started for category: Auto (Smart Priority)")
+
+        # Load cookie header for direct auth (bypasses Bearer token if available)
+        cookie_header = load_cookie_header()
+        if cookie_header:
+            self.client.cookie_header = cookie_header
+            state.log("Loaded browser cookies for direct authentication.")
+
+        try:
+            while not state.stop_signal:
+                try:
+                    cookies = load_cookies()
+                    if not cookies:
+                        state.log("No cookies found. Waiting...")
+                        await asyncio.sleep(30)
+                        continue
+
+                    campaigns = await self._get_campaigns(cookies)
+                    if not campaigns:
+                        state.log("No active campaigns found. Retrying in 60s...")
+                        await asyncio.sleep(60)
+                        continue
+
+                    # Fetch progress data to determine actual completion status
+                    progress_data = await _run_sync(_get_progress, cookies, self.client)
+
+                    # Check if all active campaigns are truly complete
+                    active_with_work = []
+                    for c in campaigns:
+                        cid = str(c.get("id", ""))
+                        unclaimed = [r for r in c.get("rewards", []) if not _is_reward_done(r, cid, progress_data)]
+                        if unclaimed:
+                            active_with_work.append(c)
+
+                    if not active_with_work:
+                        state.log("All rewards completed! Nothing to farm.")
+                        await asyncio.sleep(300)  # Check again in 5 min
+                        continue
+
+                    target = await self._find_target_smart(active_with_work, cookies, progress_data)
+                    if target:
+                        # Start background claim checker
+                        self._claim_task = asyncio.create_task(self._claim_checker(cookies))
+
+                        await self._farm_stream(target, cookies)
+
+                        # Cancel claim checker when stream ends
+                        if self._claim_task:
+                            self._claim_task.cancel()
+                            try:
+                                await self._claim_task
+                            except asyncio.CancelledError:
+                                pass
+                            self._claim_task = None
+                    else:
+                        state.log("No suitable streamers found. Retrying in 60s...")
+                        await asyncio.sleep(60)
+                except Exception as e:
+                    logger.exception("Error in farmer main loop iteration")
+                    state.log(f"Iteration error: {e}, retrying in 60s...")
+                    await asyncio.sleep(60)
+        except Exception as e:
+            logger.exception("Farmer crashed")
+            state.log(f"Fatal error: {e}")
+        finally:
+            self.is_running = False
+            if self._claim_task:
+                self._claim_task.cancel()
+            state.log("Farmer stopped.")
+
+    async def _get_campaigns(self, cookies):
+        try:
+            data = await _run_sync(
+                self.client._request,
+                "https://web.kick.com/api/v1/drops/campaigns",
+                extra_headers={"Authorization": f"Bearer {cookies.get('session_token')}"},
+            )
+            if not data:
+                return []
+            active = [c for c in data.get("data", []) if c.get("status") == "active"]
+            if not active and data.get("data"):
+                logger.info(f"No active campaigns ({len(data['data'])} total, all expired/upcoming)")
+            return active
+        except Exception as e:
+            logger.error(f"Failed to fetch campaigns: {e}")
+        return []
+
+    async def _find_target_smart(self, campaigns, cookies, progress_data=None):
+        """Priority list → Team streamers → General random."""
+        # 1. Priority list
+        for username in state.get_priorities():
+            try:
+                data = await _run_sync(
+                    self.client._request,
+                    f"https://kick.com/api/v2/channels/{username}",
+                )
+                if data and data.get("livestream"):
+                    state.log(f"Priority streamer {username} is live!")
+                    return {"username": username, "channel_id": data.get("id"), "campaign_name": "Priority List"}
+            except Exception:
+                pass
+
+        # 2. Classify campaigns
+        specific, general = _classify_campaigns(campaigns, progress_data)
+        if specific:
+            state.log(f"Smart priority: {len(specific)} Team drops, {len(general)} General drops")
+
+        # 3. Team streamers
+        for entry in specific:
+            for username in entry["channels"]:
+                try:
+                    data = await _run_sync(
+                        self.client._request,
+                        f"https://kick.com/api/v2/channels/{username}",
+                    )
+                    if data and data.get("livestream"):
+                        state.log(f"Found Team streamer: {username} (live) → {entry['name']}")
+                        return {"username": username, "channel_id": data.get("id"), "campaign_name": entry["name"], "is_campaign_channel": True}
+                except Exception:
+                    continue
+
+        # 4. General fallback
+        if general:
+            cat_id = str(general[0]["campaign"].get("category", {}).get("id", ""))
+            cat_name = general[0]["campaign"].get("category", {}).get("name", "Unknown")
+            if cat_id:
+                state.log(f"No Team streamers live, falling back to random {cat_name} streamer")
+                target = await _run_sync(self.client.get_random_stream, cat_id)
+                if target:
+                    target["campaign_name"] = general[0]["name"]
+                    target["is_campaign_channel"] = False
+                    return target
+
+        # 5. Any campaign fallback
+        if campaigns:
+            cat_id = str(campaigns[0].get("category", {}).get("id", ""))
+            if cat_id:
+                target = await _run_sync(self.client.get_random_stream, cat_id)
+                if target:
+                    target["campaign_name"] = "Fallback"
+                    target["is_campaign_channel"] = False
+                    return target
+        return None
+
+    async def _farm_stream(self, target, cookies):
+        username = target["username"]
+        is_campaign = target.get("is_campaign_channel", False)
+
+        state.log(f"Farming: {username}" + (" [Campaign]" if is_campaign else " [Fallback]"))
+        state.set_streamer(username, "Campaign" if is_campaign else "Fallback")
+
+        # Get channel info including livestream_id
+        channel_info = await _run_sync(self.client.get_channel_info, username)
+        livestream_id = None
+        if channel_info:
+            livestream_id = channel_info.get("livestream_id")
+            if livestream_id:
+                state.log(f"Found livestream_id: {livestream_id}")
+            else:
+                state.log("Warning: Could not get livestream_id, using channel_id as fallback")
+
+        token = await _run_sync(self.client.get_ws_token, cookies.get("session_token"))
+        if not token:
+            state.log("Failed to get connection token.")
+            await asyncio.sleep(30)
+            state.set_streamer(None)
+            return
+
+        await self.client.connect_ws(target["channel_id"], token, username, livestream_id)
+        state.set_streamer(None)
+
+    async def _try_claim_rewards(self, cookies):
+        """Check progress and auto-claim completed rewards."""
+        # Check if auto-claim is enabled (uses cached settings)
+        settings = self._get_settings()
+        if not settings.get("auto_claim", True):
+            return
+
+        token = cookies.get("session_token")
+        if not token:
+            return
+
+        try:
+            headers = {
+                'Authorization': f'Bearer {token}',
+                'Accept': 'application/json',
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                'Origin': 'https://kick.com',
+                'Referer': 'https://kick.com/',
+            }
+
+            # Fetch progress
+            data = await _run_sync(
+                self.client._request,
+                "https://web.kick.com/api/v1/drops/progress",
+                extra_headers=headers,
+            )
+
+            if not data:
+                return
+
+            progress_list = data if isinstance(data, list) else data.get("data", [])
+
+            for item in progress_list:
+                campaign_id = item.get("campaign_id") or item.get("id")
+                campaign_progress = item.get("progress_units", 0)
+
+                for r in item.get("rewards", []):
+                    reward_id = r.get("reward_id") or r.get("id")
+                    claimed = r.get("claimed", False)
+
+                    # Use per-reward progress (preferred) or campaign-level progress_units as fallback
+                    required = r.get('required_units', 0)
+                    r_progress = r.get("progress")
+                    # Only fallback to campaign progress if per-reward progress is not available
+                    if r_progress is None:
+                        r_progress = campaign_progress
+                    else:
+                        r_progress = int(r_progress)
+                    if required > 0 and r_progress >= required and not claimed and reward_id and campaign_id:
+                        # Check cooldown after failure
+                        now = time.time()
+                        if reward_id in self._claim_failed_rewards:
+                            last_fail = self._claim_failed_rewards[reward_id]
+                            if now - last_fail < self._claim_fail_cooldown:
+                                continue  # Skip, still in cooldown
+
+                        state.log(f"Auto-claiming reward {(reward_id or '')[:16]}...")
+                        try:
+                            # Use direct POST request for claiming
+                            claim_headers = {
+                                **headers,
+                                'Content-Type': 'application/json',
+                            }
+                            claim_body = json.dumps({
+                                "campaign_id": campaign_id,
+                                "reward_id": reward_id,
+                            })
+                            claim_data = await _run_sync(
+                                _post_request,
+                                "https://web.kick.com/api/v1/drops/claim",
+                                headers=claim_headers,
+                                body=claim_body,
+                            )
+                            if claim_data:
+                                state.log(f"✓ Claimed reward successfully!")
+                                self._clear_claim_failure(reward_id)
+                            else:
+                                state.log(f"✗ Claim failed")
+                                self._save_claim_failure(reward_id)
+                        except Exception as e:
+                            logger.error(f"Claim error: {e}")
+                            self._save_claim_failure(reward_id)
+
+        except Exception as e:
+            logger.debug(f"Claim check error: {e}")
+
+
+farmer = Farmer()
