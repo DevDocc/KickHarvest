@@ -38,6 +38,16 @@ An automated Kick.com Drops farming tool with smart priority scheduling, multi-a
 ### Docker Deploy
 
 ```bash
+# Direct deploy (overseas server)
+docker run -d \
+  --name kick-miner \
+  --restart unless-stopped \
+  -p 3200:8080 \
+  -v /path/to/data:/app/data \
+  -e TZ=Asia/Shanghai \
+  hugoabu/kick-miner:1.0.1
+
+# China mainland server — add proxy
 docker run -d \
   --name kick-miner \
   --restart unless-stopped \
@@ -64,8 +74,9 @@ services:
       - ./data:/app/data
     environment:
       - TZ=Asia/Shanghai
-      - HTTP_PROXY=http://your-proxy:7890
-      - HTTPS_PROXY=http://your-proxy:7890
+      # Uncomment below for China mainland server
+      # - HTTP_PROXY=http://your-proxy:7890
+      # - HTTPS_PROXY=http://your-proxy:7890
 ```
 
 ### Multi-Account Deploy

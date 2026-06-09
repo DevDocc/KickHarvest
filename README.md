@@ -38,6 +38,16 @@
 ### Docker 部署
 
 ```bash
+# 直接部署（海外服务器）
+docker run -d \
+  --name kick-miner \
+  --restart unless-stopped \
+  -p 3200:8080 \
+  -v /path/to/data:/app/data \
+  -e TZ=Asia/Shanghai \
+  hugoabu/kick-miner:1.0.1
+
+# 国内服务器需要加代理
 docker run -d \
   --name kick-miner \
   --restart unless-stopped \
@@ -64,8 +74,9 @@ services:
       - ./data:/app/data
     environment:
       - TZ=Asia/Shanghai
-      - HTTP_PROXY=http://your-proxy:7890
-      - HTTPS_PROXY=http://your-proxy:7890
+      # 国内服务器取消下面两行注释
+      # - HTTP_PROXY=http://your-proxy:7890
+      # - HTTPS_PROXY=http://your-proxy:7890
 ```
 
 ### 多账户部署
