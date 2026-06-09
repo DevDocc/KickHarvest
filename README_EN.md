@@ -71,14 +71,14 @@ services:
 ### Multi-Account Deploy
 
 ```bash
-# Account 1
-docker run -d --name kick_abu -p 3200:8080 -v ./data_abu:/app/data hugoabu/kick-miner:1.0.1
+# User 1
+docker run -d --name user1 -p 3200:8080 -v ./data_user1:/app/data hugoabu/kick-miner:1.0.1
 
-# Account 2
-docker run -d --name kick_kevin -p 3201:8080 -v ./data_kevin:/app/data hugoabu/kick-miner:1.0.1
+# User 2
+docker run -d --name user2 -p 3201:8080 -v ./data_user2:/app/data hugoabu/kick-miner:1.0.1
 
-# Account 3
-docker run -d --name kick_lang -p 3202:8080 -v ./data_lang:/app/data hugoabu/kick-miner:1.0.1
+# User 3
+docker run -d --name user3 -p 3202:8080 -v ./data_user3:/app/data hugoabu/kick-miner:1.0.1
 ```
 
 ---
