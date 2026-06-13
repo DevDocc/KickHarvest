@@ -403,8 +403,9 @@ class Farmer:
         username = target["username"]
         is_campaign = target.get("is_campaign_channel", False)
 
+        campaign_name = target.get("campaign_name", "Unknown")
         state.log(f"Farming: {username}" + (" [Campaign]" if is_campaign else " [Fallback]"))
-        state.set_streamer(username, "Campaign" if is_campaign else "Fallback")
+        state.set_streamer(username, "Campaign" if is_campaign else "Fallback", campaign_name)
 
         # Get channel info including livestream_id
         channel_info = await _run_sync(self.client.get_channel_info, username)

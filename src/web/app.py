@@ -197,6 +197,7 @@ def create_app():
                 "current_streamer": state.current_streamer,
                 "current_action": action,
                 "network_error": state.network_error,
+                "campaign": state.current_campaign,
             },
             "priorities": state.get_priorities(),
         })

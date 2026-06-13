@@ -27,6 +27,7 @@ class AppState:
         self._save_timer = None
         self.farming = False
         self.current_streamer = None
+        self.current_campaign = None
         self.channel_type = None
         self.logs = []
         self.priorities = []
@@ -53,9 +54,10 @@ class AppState:
         logger.info(msg)
         self._schedule_save()
 
-    def set_streamer(self, name, channel_type=None):
+    def set_streamer(self, name, channel_type=None, campaign_name=None):
         with self._lock:
             self.current_streamer = name
+            self.current_campaign = campaign_name
             self.channel_type = channel_type
         self._schedule_save()
 
@@ -110,6 +112,7 @@ class AppState:
                     "priorities": list(self.priorities),
                     "logs": list(self.logs),
                     "streamer": self.current_streamer,
+                    "campaign": self.current_campaign,
                     "channel_type": self.channel_type
                 }
                 # Write file inside lock to prevent race condition

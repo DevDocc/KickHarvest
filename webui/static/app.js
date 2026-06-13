@@ -255,6 +255,7 @@ async function fetchStatus() {
     try {
         const r = await fetch('/api/status'); if (!r.ok) return;
         const d = await r.json();
+        state.farmer = d.farmer;  // 保存 farmer 状态
         const running = d.farmer?.status === 'RUNNING';
         document.getElementById('status-text').textContent = running ? t('header.running') : t('header.stopped');
         document.getElementById('status-text').className = running ? 'status-running' : 'status-stopped';
@@ -411,7 +412,16 @@ function renderLogs(logs) {
 
 // ==================== Render: Progress ====================
 function renderProgress() {
-    const active = Object.values(state.campaigns).find(c => c.status === 'active');
+    // 优先显示当前正在刷的活动
+    const currentCampaign = state.farmer?.campaign;
+    let active = null;
+    if (currentCampaign) {
+        active = Object.values(state.campaigns).find(c => c.name === currentCampaign && c.status === 'active');
+    }
+    // 如果没找到当前活动，找第一个 active 的
+    if (!active) {
+        active = Object.values(state.campaigns).find(c => c.status === 'active');
+    }
     const noDrop = document.getElementById('no-drop-message');
     const dropInfo = document.getElementById('drop-info');
     if (!active) { noDrop.style.display = 'block'; dropInfo.style.display = 'none'; return; }
@@ -437,8 +447,7 @@ function renderProgress() {
             const pct = Math.min(100, Math.round((campaignUnits / nextReward.required_units) * 100));
             document.getElementById('progress-fill').style.width = pct + '%';
             document.getElementById('progress-fill').textContent = pct + '%';
-            document.getElementById('progress-fill').style.background = '';
-            document.getElementById('progress-text').textContent = t('main.progress.minutes', {current: campaignUnits, required: nextReward.required_units});
+            document.getElementById('progress-text').textContent = pct + '% · ' + t('main.progress.minutes', {current: campaignUnits, required: nextReward.required_units});
         } else if (rewards.length > 0) {
             // All done but claimed is false (claim pending) - show no active drop
             noDrop.style.display = 'block';
