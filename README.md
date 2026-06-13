@@ -170,9 +170,3 @@ kick-miner-pro/
 
 [MIT License](LICENSE)
 
----
-
-## Credits
-
-- [KickAutoDrops](https://github.com/PBA4EVSKY/kickautodrops) — Original Go implementation
-- [tls-client](https://github.com/FlorianREGAZ/Python-Tls-Client) — TLS fingerprint library

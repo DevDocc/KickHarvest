@@ -169,10 +169,3 @@ kick-miner-pro/
 ## 许可证
 
 [MIT License](LICENSE)
-
----
-
-## 致谢
-
-- [KickAutoDrops](https://github.com/PBA4EVSKY/kickautodrops) — 原始 Go 实现
-- [tls-client](https://github.com/FlorianREGAZ/Python-Tls-Client) — TLS 指纹库
