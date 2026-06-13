@@ -1,59 +1,65 @@
 <p align="center">
-  <a href="./README_CN.md">中文</a> | <a href="./README.md">English</a>
+  <a href="./README.md">English</a> | <a href="./README_CN.md">中文</a>
 </p>
 
-# kick-miner-pro
+<p align="center">
+  <h1 align="center">kick-miner-pro</h1>
+  <p align="center">Automated Kick.com Drops farming tool with TLS fingerprint bypass</p>
+</p>
 
-An automated Kick.com Drops farming tool with smart priority scheduling, multi-account management, and a Web control panel.
+<p align="center">
+  <a href="https://github.com/Ab-code520/kick-miner-pro/releases"><img src="https://img.shields.io/github/v/release/Ab-code520/kick-miner-pro" alt="Release"></a>
+  <a href="https://github.com/Ab-code520/kick-miner-pro/actions"><img src="https://img.shields.io/github/actions/workflow/status/Ab-code520/kick-miner-pro/docker.yml" alt="Build"></a>
+  <a href="https://github.com/Ab-code520/kick-miner-pro/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Ab-code520/kick-miner-pro" alt="License"></a>
+  <a href="https://github.com/Ab-code520/kick-miner-pro"><img src="https://img.shields.io/github/stars/Ab-code520/kick-miner-pro?style=social" alt="Stars"></a>
+</p>
 
 ---
 
 ## Features
 
-- 🎯 **Smart Priority Scheduling** — Team drops first, auto-sorted by deadline and watch duration
-- 🔄 **Auto-Claim Rewards** — Automatically claims completed rewards
-- 🖥️ **Web Control Panel** — Visual priority management and real-time logs
-- 🐳 **One-Click Docker Deploy** — Supports x86/ARM architectures
-- 🍪 **Browser Cookie Import** — Use your browser login session directly
-- 📊 **Multi-Account Support** — Run multiple instances with the same image
-- 🔒 **TLS Fingerprint** — Bypass Cloudflare bot detection with Chrome TLS fingerprint
-- 📦 **Version Check** — Automatic update detection from GitHub
-
----
-
-## Priority Logic
-
-```
-1. User-configured priority streamers
-2. Team drops (sorted by):
-   ├─ Ending soonest (shortest deadline) → Highest priority
-   ├─ Shortest watch time (min required_units) → Medium priority
-   └─ Normal team drops → Lowest priority
-3. General drops (auto follow)
-4. Random streamer fallback
-```
+- 🎯 **Smart Priority** — Team drops first, sorted by deadline and watch time
+- 🔄 **Auto-Claim** — Automatically claims completed rewards
+- 🔒 **TLS Fingerprint** — Bypass Cloudflare with Chrome TLS fingerprint
+- 🖥️ **Web UI** — Control panel with real-time logs
+- 🐳 **Docker Ready** — One-click deploy, supports x86/ARM
+- 📊 **Multi-Account** — Run multiple instances on different ports
+- 📦 **Auto Update** — Version check with GitHub integration
 
 ---
 
 ## Quick Start
 
-### Docker Deploy (Recommended)
+### 1. Export Cookies
+
+Install [Get cookies.txt LOCALLY](https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc) extension, then:
+
+1. Login to [Kick.com](https://kick.com)
+2. Click extension icon → **Export ALL cookies**
+3. Save the `cookies.txt` file
+
+### 2. Run with Docker
 
 ```bash
-# Pull the latest image
-docker pull ghcr.io/ab-code520/kick-miner-pro:latest
-
-# Run the container
 docker run -d \
   --name kick-miner \
   --restart unless-stopped \
   -p 3200:3200 \
   -v ./data:/app/data \
-  -e TZ=Asia/Shanghai \
   ghcr.io/ab-code520/kick-miner-pro:latest
 ```
 
-### Docker Compose
+### 3. Import Cookies
+
+Open `http://your-server:3200` and paste your cookies, or:
+
+```bash
+cp cookies.txt ./data/cookies.txt
+```
+
+---
+
+## Docker Compose
 
 ```yaml
 version: "3.8"
@@ -68,79 +74,22 @@ services:
       - ./data:/app/data
     environment:
       - TZ=Asia/Shanghai
-      # Uncomment below for China mainland server
-      # - HTTP_PROXY=http://your-proxy:7890
-      # - HTTPS_PROXY=http://your-proxy:7890
-```
-
-### Multi-Account Deploy
-
-```bash
-# User 1
-docker run -d --name user1 -p 3200:3200 -v ./data_user1:/app/data ghcr.io/ab-code520/kick-miner-pro:latest
-
-# User 2
-docker run -d --name user2 -p 3201:3200 -v ./data_user2:/app/data ghcr.io/ab-code520/kick-miner-pro:latest
-
-# User 3
-docker run -d --name user3 -p 3202:3200 -v ./data_user3:/app/data ghcr.io/ab-code520/kick-miner-pro:latest
 ```
 
 ---
 
-## Cookie Setup
-
-### Step 1: Install Browser Extension
-
-Install the "Get cookies.txt LOCALLY" extension to export Kick.com cookies:
-
-| Browser | Download |
-|---------|----------|
-| Chrome / Brave / Edge | [Chrome Web Store](https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc) |
-| China Mirror | [crxsoso.com](https://www.crxsoso.com/webstore/detail/cclelndahbckbenkjhflpdbgdldlbecc) |
-
-### Step 2: Log into Kick
-
-Log into your Kick account (must be linked with Steam): https://kick.com
-
-### Step 3: Export Cookie
-
-1. Open https://kick.com
-2. Click the extension icon in the browser toolbar
-3. Click **「Export ALL cookies」** to export all cookies
-
-### Step 4: Import Cookie
-
-Two methods are supported:
-
-**Method A (Recommended) — Web Panel Import:**
-
-Open the Web control panel at `http://your-server:3200`, paste the copied cookie text into the input field, and click save. No manual file management needed.
-
-**Method B — File Import:**
-
-Place the exported `cookies.txt` into the Docker-mounted data directory:
+## Multi-Account
 
 ```bash
-# Copy to data directory
-cp cookies.txt ./data/cookies.txt
+# User 1 - Port 3200
+docker run -d --name user1 -p 3200:3200 -v ./data1:/app/data ghcr.io/ab-code520/kick-miner-pro:latest
+
+# User 2 - Port 3201
+docker run -d --name user2 -p 3201:3200 -v ./data2:/app/data ghcr.io/ab-code520/kick-miner-pro:latest
+
+# User 3 - Port 3202
+docker run -d --name user3 -p 3202:3200 -v ./data3:/app/data ghcr.io/ab-code520/kick-miner-pro:latest
 ```
-
-The container will automatically load the file on startup.
-
-> ⚠️ Cookies are stored locally only — no data is sent to external servers.
-
----
-
-## Web Control Panel
-
-Visit `http://your-server:3200` to open the panel:
-
-- View farming status and real-time logs
-- Manage priority streamer list
-- Start/stop farmer manually
-- View campaigns and reward progress
-- Check for updates automatically
 
 ---
 
@@ -148,79 +97,82 @@ Visit `http://your-server:3200` to open the panel:
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `PORT` | Web service port | `3200` |
-| `TZ` | Timezone | `UTC` |
-| `HTTP_PROXY` | HTTP proxy | - |
-| `HTTPS_PROXY` | HTTPS proxy | - |
+| `PORT` | Web UI port | `3200` |
 | `KICK_DATA_DIR` | Data directory | `/app/data` |
+| `TZ` | Timezone | `UTC` |
+| `HTTP_PROXY` | HTTP proxy (for China) | - |
+| `HTTPS_PROXY` | HTTPS proxy (for China) | - |
 
 ---
 
-## Supported Architectures
-
-| Architecture | Description |
-|--------------|-------------|
-| `linux/amd64` | x86_64 (Intel/AMD) |
-| `linux/arm64` | ARM64 (Apple M1/M2, Raspberry Pi, etc.) |
-
----
-
-## Architecture
+## How It Works
 
 ```
-/app
+1. Load cookies → Authenticate with Kick.com
+2. Fetch campaigns → Get available drops
+3. Smart sort → Priority by deadline & watch time
+4. Connect WebSocket → Watch stream with TLS fingerprint
+5. Send user_event → Report progress every 60s
+6. Auto-claim → Claim rewards when complete
+7. Switch → Move to next drop
+```
+
+---
+
+## Project Structure
+
+```
+kick-miner-pro/
 ├── src/
-│   ├── farmer.py      # Core scheduling logic
-│   ├── client.py      # Kick API client with TLS fingerprint
-│   ├── state.py       # Application state management
-│   ├── cookies.py     # Cookie loader and parser
-│   ├── config.py      # Config and path definitions
-│   └── web/
-│       └── app.py     # Flask web service
+│   ├── client.py      # Kick API + TLS fingerprint
+│   ├── farmer.py      # Scheduling logic
+│   ├── state.py       # State management
+│   ├── cookies.py     # Cookie parser
+│   └── web/app.py     # Flask API
 ├── webui/
-│   ├── templates/
-│   │   └── index.html # Web panel page
-│   └── static/
-│       ├── app.js     # Frontend logic
-│       └── styles.css # Styles
+│   ├── templates/     # HTML
+│   └── static/        # JS/CSS
 ├── Dockerfile
 └── requirements.txt
 ```
 
 ---
 
-## Docker Images
+## Supported Platforms
 
-```bash
-# GitHub Container Registry (Recommended)
-docker pull ghcr.io/ab-code520/kick-miner-pro:latest
-
-# Docker Hub (Legacy)
-docker pull hugoabu/kick-miner:1.0.1
-```
+| Architecture | Image |
+|--------------|-------|
+| x86_64 (Intel/AMD) | `ghcr.io/ab-code520/kick-miner-pro:latest` |
+| ARM64 (M1/M2/RPi) | `ghcr.io/ab-code520/kick-miner-pro:latest` |
 
 ---
 
 ## Changelog
 
-### v1.0.3 (Latest)
-- 🔧 Fix WebSocket progress not updating (livestream_id type fix)
-- 🔧 Fix status display logic (show "未完成" correctly)
-- ⚡ Optimize user_event interval (precise 60 seconds)
-- ✨ Add TLS fingerprint (tls_client Chrome 120)
-- ✨ Add version check feature
-- ✨ Add GitHub Actions for multi-arch Docker build
-- 🎨 Unified green theme (#00c853)
-- 🎨 Improve Footer display (version + GitHub link)
+### v1.0.3
+- ✨ TLS fingerprint bypass (Chrome 120)
+- ✨ Version auto-check
+- ✨ Multi-arch Docker build (amd64 + arm64)
+- 🔧 Fix progress not updating
+- 🔧 Fix status display
+- ⚡ Optimize user_event timing (60s)
 
-### v1.0.2
-- Team drops 3-tier priority sorting
-- Auto-claim rewards
-- Web control panel
-- Multi-account Docker support
+### v1.0.1
+- ✨ Initial release
+- ✨ Smart priority scheduling
+- ✨ Auto-claim rewards
+- ✨ Web control panel
+- ✨ Multi-account support
 
 ---
 
 ## License
 
-MIT License
+[MIT License](LICENSE)
+
+---
+
+## Credits
+
+- [KickAutoDrops](https://github.com/PBA4EVSKY/kickautodrops) — Original Go implementation
+- [tls-client](https://github.com/FlorianREGAZ/Python-Tls-Client) — TLS fingerprint library
