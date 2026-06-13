@@ -147,7 +147,7 @@ def create_app():
         import urllib.request
         import json
         import ssl
-        current_version = "1.0.3"
+        current_version = "1.0.4"
         github_repo = "Ab-code520/kick-miner-pro"
         
         result = {

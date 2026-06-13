@@ -502,6 +502,16 @@ class Farmer:
                             if claim_data:
                                 state.log(f"✓ Claimed reward successfully!")
                                 self._clear_claim_failure(reward_id)
+                                # 领取成功后，检查是否所有奖励都已完成
+                                # 如果是，停止当前直播，切换到下一个活动
+                                all_claimed = all(
+                                    r.get("claimed", False) or 
+                                    (r.get("required_units", 0) > 0 and (r.get("progress", 0) or campaign_progress) >= r.get("required_units", 0))
+                                    for r in item.get("rewards", [])
+                                )
+                                if all_claimed:
+                                    state.log("All rewards claimed for this campaign! Switching to next...")
+                                    state.request_stop()
                             else:
                                 state.log(f"✗ Claim failed")
                                 self._save_claim_failure(reward_id)
