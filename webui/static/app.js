@@ -49,6 +49,9 @@ const i18n = {
         'inv.upcoming_info': '即将开始 · {count} 个奖励',
         'inv.expired_info': '已过期 · {unclaimed} / {total} 未领取',
         'inv.expired_all_claimed': '已过期 · {total} / {total} 已全部领取',
+        'inv.not_completed': '未完成',
+        'inv.claimed_not_completed': '{claimed} / {total} 已领取 · 未完成',
+        'inv.unclaimed_not_completed': '{claimed} / {total} 未领取 · 未完成',
         'set.general.title': '通用',
         'set.general.dark_mode': '暗色模式',
         'set.general.proxy': '代理设置',
@@ -128,6 +131,9 @@ const i18n = {
         'inv.upcoming_info': 'Upcoming · {count} rewards',
         'inv.expired_info': 'Expired · {unclaimed} / {total} unclaimed',
         'inv.expired_all_claimed': 'Expired · {total} / {total} all claimed',
+        'inv.not_completed': 'Not Completed',
+        'inv.claimed_not_completed': '{claimed} / {total} claimed · Not Completed',
+        'inv.unclaimed_not_completed': '{claimed} / {total} unclaimed · Not Completed',
         'set.general.title': 'General', 'set.general.dark_mode': 'Dark Mode',
         'set.general.proxy': 'Proxy Settings', 'set.general.proxy_help': 'HTTP proxy address (e.g. http://192.168.1.1:7890)',
         'set.general.language': 'Language',
@@ -203,6 +209,48 @@ document.querySelectorAll('.tab-button').forEach(btn => {
 });
 
 // ==================== Data Fetching ====================
+
+// 版本检测
+async function fetchAndDisplayVersion() {
+    try {
+        const response = await fetch('/api/version');
+        if (!response.ok) throw new Error('Failed to fetch version');
+
+        const data = await response.json();
+        const versionElement = document.getElementById('current-version');
+        if (versionElement) {
+            let versionText = data.current_version;
+            // 如果当前版本是最新的，显示 (latest)
+            if (data.latest_version && data.current_version === data.latest_version) {
+                versionText += ' (latest)';
+            }
+            versionElement.textContent = versionText;
+        }
+
+        // 显示更新提示
+        if (data.update_available && data.latest_version) {
+            const updateIndicator = document.getElementById('footer-update-indicator');
+            const latestVersionSpan = document.getElementById('latest-version');
+            const updateLink = document.getElementById('footer-update-link');
+
+            if (updateIndicator && latestVersionSpan && updateLink) {
+                latestVersionSpan.textContent = data.latest_version;
+                updateLink.href = data.download_url;
+                updateIndicator.style.display = 'inline-block';
+            }
+        }
+    } catch (error) {
+        console.warn('Could not fetch version information:', error);
+        const versionElement = document.getElementById('current-version');
+        if (versionElement && versionElement.textContent === 'Loading...') {
+            versionElement.textContent = 'Unknown';
+        }
+    }
+}
+
+// 页面加载时获取版本信息
+fetchAndDisplayVersion();
+
 async function fetchStatus() {
     try {
         const r = await fetch('/api/status'); if (!r.ok) return;
@@ -469,10 +517,16 @@ function renderInventory() {
             if (unclaimedCount === 0 && totalRewards > 0) {
                 st.appendChild(el('span', {}, t('inv.expired_all_claimed', {total: totalRewards})));
             } else {
-                st.appendChild(el('span', {}, t('inv.expired_info', {unclaimed: unclaimedCount, total: totalRewards})));
+                // 过期且有未领取奖励，显示"X / Y 未领取 · 未完成"
+                st.appendChild(el('span', {}, t('inv.unclaimed_not_completed', {claimed: claimedCount, total: totalRewards})));
             }
         } else {
-            st.appendChild(el('span', {}, t('inv.claimed_of', {claimed: claimedCount, total: totalRewards})));
+            // 如果没有任何奖励被领取，显示"X / Y 未领取 · 未完成"
+            if (claimedCount === 0 && totalRewards > 0) {
+                st.appendChild(el('span', {}, t('inv.unclaimed_not_completed', {claimed: claimedCount, total: totalRewards})));
+            } else {
+                st.appendChild(el('span', {}, t('inv.claimed_of', {claimed: claimedCount, total: totalRewards})));
+            }
         }
         card.appendChild(st);
 

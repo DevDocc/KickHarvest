@@ -4,12 +4,10 @@ import random
 import time
 import logging
 import json
-import http.client
-import ssl
 
 logger = logging.getLogger("kick_miner.client")
 
-CHROME_VERSION = "124"
+CHROME_VERSION = "120"
 # Client token for Kick WebSocket API (can be overridden via environment variable)
 KICK_CLIENT_TOKEN = os.environ.get(
     "KICK_CLIENT_TOKEN",
@@ -20,13 +18,12 @@ BASE_HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
     "Origin": "https://kick.com",
     "Referer": "https://kick.com/",
-    "sec-ch-ua": f'"Chromium";v="{CHROME_VERSION}", "Google Chrome";v="{CHROME_VERSION}", "Not-A.Brand";v="99"',
-    "sec-ch-ua-mobile": "?0",
-    "sec-ch-ua-platform": '"Windows"',
+    "DNT": "1",
+    "Sec-Fetch-Dest": "empty",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Site": "same-origin",
     "User-Agent": f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{CHROME_VERSION}.0.0.0 Safari/537.36",
 }
-
-_ssl_ctx = ssl.create_default_context()
 
 
 class KickClient:
@@ -34,48 +31,75 @@ class KickClient:
         self.proxy = proxy
         self.headers = dict(BASE_HEADERS)
         self.cookie_header = None  # Full cookie header for direct auth
+        # 使用 tls_client 模拟 Chrome TLS 指纹
+        self._init_session()
+
+    def _init_session(self):
+        """初始化带 TLS 指纹的 HTTP 会话"""
+        try:
+            import tls_client
+            self.session = tls_client.Session(
+                client_identifier="chrome_120",
+                random_tls_extension_order=True
+            )
+            if self.proxy:
+                self.session.proxies = {"https": self.proxy, "http": self.proxy}
+            logger.info("Initialized tls_client session with Chrome 120 TLS fingerprint")
+        except ImportError:
+            logger.warning("tls_client not installed, falling back to http.client (no TLS fingerprint)")
+            self.session = None
 
     def _request(self, url, extra_headers=None, timeout=10, retries=3):
-        from urllib.parse import urlparse
-        parsed = urlparse(url)
-        path = parsed.path + ("?" + parsed.query if parsed.query else "")
         headers = dict(self.headers)
         # Add cookie header for kick.com domains if available
-        if self.cookie_header and "kick.com" in (parsed.hostname or ""):
+        if self.cookie_header and "kick.com" in url:
             headers["Cookie"] = self.cookie_header
         if extra_headers:
             headers.update(extra_headers)
 
         for attempt in range(retries):
-            conn = None
             try:
-                conn = http.client.HTTPSConnection(parsed.hostname, context=_ssl_ctx, timeout=timeout)
-                conn.request("GET", path, headers=headers)
-                resp = conn.getresponse()
-                body = resp.read()
-                if resp.status == 200:
-                    return json.loads(body)
-                # Retry on server errors (5xx) and rate limiting (429)
-                if resp.status in (429, 502, 503, 504) and attempt < retries - 1:
-                    retry_after = int(resp.getheader("Retry-After", 0))
-                    wait = max(retry_after, 1 + attempt * 2)
-                    logger.warning(f"HTTP {resp.status}, retrying in {wait}s: {url}")
-                    time.sleep(wait)
-                    continue
-                logger.warning(f"HTTP {resp.status}: {url}")
-                return None
-            except (ssl.SSLError, ConnectionError, OSError, http.client.HTTPException) as e:
+                if self.session:
+                    # 使用 tls_client（带 TLS 指纹）
+                    resp = self.session.get(url, headers=headers, timeout_seconds=timeout)
+                    if resp.status_code == 200:
+                        return resp.json()
+                    if resp.status_code in (429, 502, 503, 504) and attempt < retries - 1:
+                        retry_after = int(resp.headers.get("Retry-After", 0))
+                        wait = max(retry_after, 1 + attempt * 2)
+                        logger.warning(f"HTTP {resp.status_code}, retrying in {wait}s: {url}")
+                        time.sleep(wait)
+                        continue
+                    logger.warning(f"HTTP {resp.status_code}: {url}")
+                    return None
+                else:
+                    # 回退到 http.client（无 TLS 指纹）
+                    import http.client
+                    import ssl
+                    from urllib.parse import urlparse
+                    parsed = urlparse(url)
+                    path = parsed.path + ("?" + parsed.query if parsed.query else "")
+                    _ssl_ctx = ssl.create_default_context()
+                    conn = http.client.HTTPSConnection(parsed.hostname, context=_ssl_ctx, timeout=timeout)
+                    conn.request("GET", path, headers=headers)
+                    resp = conn.getresponse()
+                    body = resp.read()
+                    conn.close()
+                    if resp.status == 200:
+                        return json.loads(body)
+                    if resp.status in (429, 502, 503, 504) and attempt < retries - 1:
+                        wait = 1 + attempt * 2
+                        logger.warning(f"HTTP {resp.status}, retrying in {wait}s: {url}")
+                        time.sleep(wait)
+                        continue
+                    logger.warning(f"HTTP {resp.status}: {url}")
+                    return None
+            except Exception as e:
                 if attempt < retries - 1:
                     time.sleep(1 + attempt * 2)
                     continue
                 logger.error(f"Request failed after {retries} attempts: {e}")
                 raise
-            finally:
-                if conn:
-                    try:
-                        conn.close()
-                    except Exception:
-                        pass
         return None
 
     def get_random_stream(self, category_id):
@@ -105,6 +129,7 @@ class KickClient:
                 extra_headers={
                     "Authorization": f"Bearer {session_token}",
                     "X-Client-Token": KICK_CLIENT_TOKEN,
+                    "Sec-Fetch-Site": "same-site",
                 },
             )
             if data:
@@ -148,40 +173,74 @@ class KickClient:
                 ping_timeout=10,
                 close_timeout=5,
             ) as ws:
+                # 发送握手
                 await ws.send(json.dumps({"type": "channel_handshake", "data": {"message": {"channelId": channel_id}}}))
 
-                # Send initial user_event immediately after connection
+                # 连接后立即发送 user_event
                 await ws.send(json.dumps({
                     "type": "user_event",
                     "data": {"message": {
                         "name": "tracking.user.watch.livestream",
                         "channel_id": channel_id,
-                        "livestream_id": str(livestream_id),
+                        "livestream_id": int(livestream_id),
                     }},
                 }))
 
                 counter = 0
+                last_user_event = time.time()
+
                 while not state.stop_signal:
                     counter += 1
-                    await ws.send(json.dumps({"type": "ping"}))
+
+                    # 交替发送 ping 和 handshake（模仿 kickautodrops）
+                    if counter % 2 == 0:
+                        await ws.send(json.dumps({"type": "ping"}))
+                    else:
+                        await ws.send(json.dumps({
+                            "type": "channel_handshake",
+                            "data": {"message": {"channelId": channel_id}},
+                        }))
+
                     try:
-                        await asyncio.wait_for(ws.recv(), timeout=20)
+                        await asyncio.wait_for(ws.recv(), timeout=2)
                     except asyncio.TimeoutError:
                         pass
                     except Exception:
                         logger.warning("WS connection lost, reconnecting...")
                         break
 
-                    if counter % 20 == 0:
+                    # 每 60 秒发送一次 user_event（关键改动！原来是 5 分钟）
+                    now = time.time()
+                    if now - last_user_event >= 60:
                         await ws.send(json.dumps({
                             "type": "user_event",
                             "data": {"message": {
                                 "name": "tracking.user.watch.livestream",
                                 "channel_id": channel_id,
-                                "livestream_id": str(livestream_id),
+                                "livestream_id": int(livestream_id),
                             }},
                         }))
-                    await asyncio.sleep(15)
+                        logger.info(f"Sent user_event for {username}")
+                        last_user_event = now
+
+                    # 精确控制 user_event 间隔为 60 秒
+                    # 计算下一次 user_event 的时间
+                    time_since_last = time.time() - last_user_event
+                    if time_since_last < 60:
+                        # 等待剩余时间
+                        wait_time = 60 - time_since_last
+                        # 在等待期间继续发送 ping/handshake
+                        while wait_time > 0:
+                            chunk = min(wait_time, 10)  # 每次最多等 10 秒
+                            await asyncio.sleep(chunk)
+                            wait_time -= chunk
+                            # 如果快到 60 秒了，跳出循环发送 user_event
+                            if wait_time <= 2:
+                                break
+                    else:
+                        # 已经超过 60 秒，短暂延迟后继续
+                        await asyncio.sleep(2)
+
                 if state.stop_signal:
                     logger.info("Stop signal received, disconnecting WS...")
         except Exception as e:

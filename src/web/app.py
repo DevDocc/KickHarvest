@@ -142,6 +142,40 @@ def create_app():
     @app.route("/api/health")
     def api_health():
         return jsonify({"status": "ok"})
+    @app.route('/api/version')
+    def version():
+        import urllib.request
+        import json
+        import ssl
+        current_version = "1.0.3"
+        github_repo = "Ab-code520/kick-miner-pro"
+        
+        result = {
+            "current_version": current_version,
+            "latest_version": None,
+            "update_available": False,
+            "download_url": f"https://github.com/{github_repo}/releases"
+        }
+        
+        try:
+            # 从 GitHub API 获取最新版本
+            ctx = ssl.create_default_context()
+            req = urllib.request.Request(
+                f"https://api.github.com/repos/{github_repo}/releases/latest",
+                headers={"Accept": "application/vnd.github.v3+json"}
+            )
+            with urllib.request.urlopen(req, timeout=5, context=ctx) as resp:
+                data = json.loads(resp.read().decode())
+                latest_version = data.get("tag_name", "").lstrip("v")
+                if latest_version:
+                    result["latest_version"] = latest_version
+                    result["update_available"] = latest_version != current_version
+                    result["download_url"] = data.get("html_url", result["download_url"])
+        except Exception as e:
+            print(f"Warning: Failed to check latest version: {e}")
+        
+        return jsonify(result)
+
 
     @app.route("/api/status")
     def api_status():

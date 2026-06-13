@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kick Drops Miner</title>
+    <title>kick-miner-pro</title>
     <link rel="icon" type="image/png" href="/static/favicon.png">
     <link rel="stylesheet" href="/static/styles.css">
 </head>
@@ -11,7 +11,7 @@
     <div class="container">
         <header>
             <div class="header-top">
-                <h1>⛏️ Kick Drops Miner</h1>
+                <h1>⛏️ kick-miner-pro</h1>
                 <div class="header-controls">
                     <label for="language" class="language-selector">
                         <span data-i18n="header.language">语言:</span>
@@ -202,7 +202,7 @@
         <!-- ===================== Help Tab ===================== -->
         <div id="help-tab" class="tab-content">
             <div class="help-content">
-                <h2 data-i18n="help.about.title">关于 Kick Drops Miner</h2>
+                <h2 data-i18n="help.about.title">关于 kick-miner-pro</h2>
                 <p data-i18n="help.about.text">本应用自动挖掘 Kick 平台的限时 Drop 奖励，无需下载直播流数据。</p>
 
                 <h3 data-i18n="help.howto.title">使用方法</h3>
@@ -235,7 +235,17 @@
         <!-- Footer -->
         <footer class="footer">
             <div class="footer-content">
-                <span>Kick Drops Miner v1.0</span>
+                <div class="footer-version">
+                    <span id="footer-version-text">Version: <span id="current-version">Loading...</span></span>
+                    <span id="footer-update-indicator" style="display: none;" class="update-indicator">
+                        <a href="#" id="footer-update-link" target="_blank" title="Click to download update">
+                            ⚠ Update Available: <span id="latest-version"></span>
+                        </a>
+                    </span>
+                </div>
+                <div class="footer-links">
+                    <a href="https://github.com/Ab-code520/kick-miner-pro" target="_blank">GitHub</a>
+                </div>
             </div>
         </footer>
     </div>

@@ -13,10 +13,10 @@
     --text-primary: #e0e0e0;
     --text-secondary: #a0a0a0;
     --border-color: #2a2a4a;
-    --accent-color: #53ff4d;       /* Kick green */
-    --accent-hover: #45e640;
+    --accent-color: #00c853;       /* Kick green */
+    --accent-hover: #00b848;
     --accent-secondary: #9146ff;
-    --success-color: #53ff4d;
+    --success-color: #00c853;
     --warning-color: #ffa726;
     --error-color: #f44336;
     --progress-bg: #2a2a4a;
@@ -981,6 +981,32 @@ header h1 {
 
 .footer-links span {
     color: var(--text-secondary);
+}
+
+.footer-links a {
+    color: var(--accent-color);
+    text-decoration: none;
+    transition: opacity 0.2s;
+}
+
+.footer-links a:hover {
+    opacity: 0.8;
+    text-decoration: underline;
+}
+
+.update-indicator {
+    margin-left: 10px;
+}
+
+.update-indicator a {
+    color: #ffa726;
+    text-decoration: none;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.update-indicator a:hover {
+    text-decoration: underline;
 }
 
 /* ==================== Utilities ==================== */
