@@ -447,7 +447,7 @@ function renderProgress() {
             const pct = Math.min(100, Math.round((campaignUnits / nextReward.required_units) * 100));
             document.getElementById('progress-fill').style.width = pct + '%';
             document.getElementById('progress-fill').textContent = pct + '%';
-            document.getElementById('progress-text').textContent = pct + '% · ' + t('main.progress.minutes', {current: campaignUnits, required: nextReward.required_units});
+            document.getElementById('progress-text').textContent = t('main.progress.minutes', {current: campaignUnits, required: nextReward.required_units});
         } else if (rewards.length > 0) {
             // All done but claimed is false (claim pending) - show no active drop
             noDrop.style.display = 'block';
