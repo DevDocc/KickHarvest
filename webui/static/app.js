@@ -1013,8 +1013,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // Language selector
     document.getElementById('language').onchange = async (e) => {
         state.lang = e.target.value;
-        state.lastLogCount = 0;
+        state.lastLogKey = '';
+        state.lastFilterKey = '';
+        state.lastChannelsKey = '';
         applyI18n();
+        renderProfile();
+        renderProgress();
+        renderInventory();
         fetchStatus();
         await saveSettings({language: state.lang});
     };
@@ -1052,7 +1057,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (tgSaveBtn && tgInput) {
         tgSaveBtn.addEventListener('click', async () => {
             state.target_games_raw = tgInput.value.trim();
-            await saveSettings({target_games: state.target_games_raw, target_campaign_id: ''});
+            await saveSettings({target_games: state.target_games_raw});
             tgSaveBtn.textContent = t('set.actions.saved');
             setTimeout(() => { tgSaveBtn.textContent = t('set.actions.save'); }, 2000);
             setTimeout(() => { fetchStatus(); fetchCampaigns(true); }, 800);

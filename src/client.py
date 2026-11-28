@@ -28,10 +28,29 @@ BASE_HEADERS = {
 
 class KickClient:
     def __init__(self, proxy=None):
-        self.proxy = proxy
+        from src import config
+        self.proxy = (
+            proxy
+            or os.environ.get("HTTPS_PROXY")
+            or os.environ.get("HTTP_PROXY")
+            or config.load_runtime_settings().get("proxy")
+            or None
+        )
         self.headers = dict(BASE_HEADERS)
         self.cookie_header = None  # Full cookie header for direct auth
         # 使用 tls_client 模拟 Chrome TLS 指纹
+        self._init_session()
+
+    def set_proxy(self, proxy=None):
+        """Update proxy and re-initialize TLS session."""
+        from src import config
+        self.proxy = (
+            proxy
+            or os.environ.get("HTTPS_PROXY")
+            or os.environ.get("HTTP_PROXY")
+            or config.load_runtime_settings().get("proxy")
+            or None
+        )
         self._init_session()
 
     def _init_session(self):

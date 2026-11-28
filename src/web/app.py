@@ -563,16 +563,26 @@ def create_app():
         current = load_settings()
         prev_games = current.get("target_games", "")
         prev_cid = current.get("target_campaign_id", "")
+        prev_queue = list(current.get("campaign_queue") or [])
+        prev_proxy = current.get("proxy", "")
         for key in DEFAULT_SETTINGS:
             if key in data:
                 current[key] = data[key]
+        if "campaign_queue" in data and "target_campaign_id" not in data:
+            q = [str(x).strip() for x in (current.get("campaign_queue") or []) if str(x).strip()]
+            current["campaign_queue"] = q
+            current["target_campaign_id"] = q[0] if q else ""
         try:
             save_settings(current)
         except Exception as e:
             return jsonify({"error": f"Failed to save settings: {e}"}), 500
+        farmer._settings_cache = None
+        if current.get("proxy", "") != prev_proxy:
+            farmer.client.set_proxy(current.get("proxy") or None)
         if farmer.is_running and (
             current.get("target_games", "") != prev_games
             or current.get("target_campaign_id", "") != prev_cid
+            or list(current.get("campaign_queue") or []) != prev_queue
         ):
             state.request_switch()
         return jsonify({"ok": True, "settings": current})
