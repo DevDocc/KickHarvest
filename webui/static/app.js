@@ -279,11 +279,21 @@ async function fetchStatus() {
         const r = await fetch('/api/status'); if (!r.ok) return;
         const d = await r.json();
         const prevCid = state.target_campaign_id;
+        const prevCamp = state.farmer?.campaign || '';
+        const prevGames = (state.target_games || []).join(',');
         state.farmer = d.farmer;  // 保存 farmer 状态
         state.target_games = d.target_games || [];
         state.target_campaign_id = d.target_campaign_id || '';
         renderTargetFilter();
         if (prevCid !== state.target_campaign_id) renderInventory();
+        if (
+            Object.keys(state.campaigns).length &&
+            (prevCid !== state.target_campaign_id ||
+             prevCamp !== (state.farmer?.campaign || '') ||
+             prevGames !== state.target_games.join(','))
+        ) {
+            renderProgress();
+        }
         const running = d.farmer?.status === 'RUNNING';
         document.getElementById('status-text').textContent = running ? t('header.running') : t('header.stopped');
         document.getElementById('status-text').className = running ? 'status-running' : 'status-stopped';
@@ -617,15 +627,22 @@ function renderLogs(logs) {
 
 // ==================== Render: Progress ====================
 function renderProgress() {
-    // 优先显示当前正在刷的活动
+    // 1. Locked campaign > 2. Currently farmed campaign > 3. First matching active campaign
     const currentCampaign = state.farmer?.campaign;
     let active = null;
-    if (currentCampaign) {
+    if (state.target_campaign_id) {
+        const locked = state.campaigns[state.target_campaign_id];
+        if (locked && locked.status === 'active') active = locked;
+    }
+    if (!active && currentCampaign) {
         active = Object.values(state.campaigns).find(c => c.name === currentCampaign && c.status === 'active');
     }
-    // 如果没找到当前活动，找第一个 active 的
     if (!active) {
-        active = Object.values(state.campaigns).find(c => c.status === 'active');
+        const targets = state.target_games || [];
+        active = Object.values(state.campaigns).find(c =>
+            c.status === 'active' &&
+            (!targets.length || targets.some(tg => (c.category?.name || '').toLowerCase().includes(tg)))
+        ) || Object.values(state.campaigns).find(c => c.status === 'active');
     }
     const noDrop = document.getElementById('no-drop-message');
     const dropInfo = document.getElementById('drop-info');
@@ -690,6 +707,7 @@ function renderHomeCampaigns(activeId) {
     const targets = state.target_games || [];
     const activeCamps = Object.values(state.campaigns).filter(c => {
         if (c.status !== 'active') return false;
+        if (c.id === activeId || c.id === state.target_campaign_id) return true;
         if (!targets.length) return true;
         const catName = (c.category?.name || '').toLowerCase();
         return targets.some(tg => catName.includes(tg));
@@ -1029,11 +1047,10 @@ document.addEventListener('DOMContentLoaded', () => {
         document.addEventListener('click', (e) => { if (!e.target.closest('.game-dropdown-container')) document.getElementById('game-dropdown-list').style.display = 'none'; });
     }
 
-    // Initial fetch
+    // Initial fetch (status first so farmer/filter state is ready before campaigns render)
     applyI18n();
     fetchSettings();
-    fetchStatus();
-    fetchCampaigns();
+    fetchStatus().then(() => fetchCampaigns(true));
     fetchProfile();
 
     // Polling
