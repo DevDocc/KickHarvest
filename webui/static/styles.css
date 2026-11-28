@@ -1254,9 +1254,47 @@ header h1 {
     padding: 4px 10px;
     border-radius: 4px;
     font-size: 12px;
+    gap: 8px;
+    align-items: center;
     background: rgba(0, 200, 83, 0.12);
     border: 1px solid rgba(0, 200, 83, 0.3);
     color: var(--accent-color);
+}
+.pill-clear-btn {
+    background: none;
+    border: none;
+    color: inherit;
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    padding: 0 2px;
+}
+.campaign-name-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+.mine-camp-btn {
+    padding: 4px 10px;
+    border-radius: 5px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.2s;
+}
+.mine-camp-btn:hover {
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+}
+.mine-camp-btn.active {
+    background: var(--accent-color);
+    border-color: var(--accent-color);
+    color: #000;
 }
 .drop-head-row {
     display: flex;

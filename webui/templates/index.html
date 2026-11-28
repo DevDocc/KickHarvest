@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>kick-miner-pro</title>
     <link rel="icon" type="image/png" href="/static/favicon.png">
-    <link rel="stylesheet" href="/static/styles.css?v=1.3.1">
+    <link rel="stylesheet" href="/static/styles.css?v=1.4.0">
 </head>
 <body class="dark-mode">
     <div class="container">
@@ -184,6 +184,15 @@
                 </section>
 
                 <section class="settings-section">
+                    <h2 data-i18n="set.general.target_games">Target Games Filter</h2>
+                    <p class="help-text" data-i18n="set.general.target_games_help">Comma-separated game names/slugs (leave blank to farm all active campaigns)</p>
+                    <div class="proxy-row">
+                        <input type="text" id="target-games-input" placeholder="grand theft auto, rust" />
+                        <button id="target-games-save-btn" class="action-button" data-i18n="set.actions.save">Save Settings</button>
+                    </div>
+                </section>
+
+                <section class="settings-section">
                     <h2 data-i18n="set.general.proxy">代理设置</h2>
                     <p class="help-text" data-i18n="set.general.proxy_help">HTTP 代理地址 (例: http://192.168.1.1:7890)</p>
                     <div class="proxy-row">
@@ -258,6 +267,6 @@
             </div>
         </footer>
     </div>
-    <script src="/static/app.js?v=1.3.1"></script>
+    <script src="/static/app.js?v=1.4.0"></script>
 </body>
 </html>

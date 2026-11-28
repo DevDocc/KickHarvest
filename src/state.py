@@ -34,6 +34,7 @@ class AppState:
         self.campaigns = []
         self.network_error = None
         self._stop_event = threading.Event()
+        self._switch_event = threading.Event()
 
         # 加载初始状态
         if STATE_FILE.exists():
@@ -93,6 +94,17 @@ class AppState:
 
     def clear_stop(self):
         self._stop_event.clear()
+
+    @property
+    def switch_requested(self):
+        return self._switch_event.is_set()
+
+    def request_switch(self):
+        self._switch_event.set()
+        self.log("Switching campaign/streamer...")
+
+    def clear_switch(self):
+        self._switch_event.clear()
 
     def _schedule_save(self):
         """Debounce state saves — only flush to disk every 2 seconds max.

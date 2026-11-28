@@ -62,6 +62,10 @@ const i18n = {
         'set.general.title': '通用',
         'set.general.dark_mode': '暗色模式',
         'set.general.auto_claim': '自动领取奖励',
+        'set.general.target_games': '目标游戏过滤',
+        'set.general.target_games_help': '逗号分隔游戏名或 slug（留空表示挖掘所有活动）',
+        'inv.mine': '⛏️ 挖掘此活动',
+        'inv.mining': '✓ 正在挖掘',
         'set.general.proxy': '代理设置',
         'set.general.proxy_help': 'HTTP 代理地址 (例: http://192.168.1.1:7890)',
         'set.general.language': '语言',
@@ -150,6 +154,10 @@ const i18n = {
         'inv.claimed_not_completed': '{claimed} / {total} claimed · Not Completed',
         'inv.unclaimed_not_completed': '{claimed} / {total} unclaimed · Not Completed',
         'set.general.title': 'General', 'set.general.dark_mode': 'Dark Mode', 'set.general.auto_claim': 'Auto-claim rewards',
+        'set.general.target_games': 'Target Games Filter',
+        'set.general.target_games_help': 'Comma-separated game names/slugs (leave blank to farm all active campaigns)',
+        'inv.mine': '⛏️ Mine This',
+        'inv.mining': '✓ Mining',
         'set.general.proxy': 'Proxy Settings', 'set.general.proxy_help': 'HTTP proxy address (e.g. http://192.168.1.1:7890)',
         'set.general.language': 'Language',
         'set.mining.title': 'Mining Strategy',
@@ -182,7 +190,7 @@ const i18n = {
     }
 };
 
-const state = { lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], profile: null, lastLogCount: 0 };
+const state = { lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], target_games_raw: '', target_campaign_id: '', profile: null, lastLogCount: 0 };
 const t = (key, r = {}) => { let s = i18n[state.lang]?.[key] || i18n.en[key] || key; Object.entries(r).forEach(([k,v]) => s = s.replaceAll(`{${k}}`, v)); return s; };
 
 function applyI18n() {
@@ -270,9 +278,12 @@ async function fetchStatus() {
     try {
         const r = await fetch('/api/status'); if (!r.ok) return;
         const d = await r.json();
+        const prevCid = state.target_campaign_id;
         state.farmer = d.farmer;  // 保存 farmer 状态
         state.target_games = d.target_games || [];
+        state.target_campaign_id = d.target_campaign_id || '';
         renderTargetFilter();
+        if (prevCid !== state.target_campaign_id) renderInventory();
         const running = d.farmer?.status === 'RUNNING';
         document.getElementById('status-text').textContent = running ? t('header.running') : t('header.stopped');
         document.getElementById('status-text').className = running ? 'status-running' : 'status-stopped';
@@ -331,12 +342,38 @@ async function fetchProfile() {
 function renderTargetFilter() {
     const pill = document.getElementById('target-games-pill');
     if (!pill) return;
+    pill.innerHTML = '';
+    if (state.target_campaign_id) {
+        const locked = state.campaigns[state.target_campaign_id];
+        pill.style.display = 'inline-flex';
+        pill.appendChild(el('span', {}, '🎯 Locked: ' + (locked ? locked.name : state.target_campaign_id)));
+        const clr = el('button', {class: 'pill-clear-btn', title: 'Clear campaign lock'}, '×');
+        clr.onclick = () => selectCampaignToMine('');
+        pill.appendChild(clr);
+        return;
+    }
     if (!state.target_games || !state.target_games.length) {
         pill.style.display = 'none';
         return;
     }
     pill.style.display = 'inline-flex';
     pill.textContent = t('main.profile.filter', {games: state.target_games.join(', ')});
+}
+
+async function selectCampaignToMine(campaignId) {
+    try {
+        const r = await fetch('/api/mine_campaign', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({campaign_id: campaignId || ''}),
+        });
+        if (r.ok) {
+            state.target_campaign_id = campaignId || '';
+            renderTargetFilter();
+            renderInventory();
+            setTimeout(() => { fetchStatus(); fetchCampaigns(); }, 800);
+        }
+    } catch (e) { console.warn('selectCampaignToMine:', e); }
 }
 
 function renderProfile() {
@@ -395,6 +432,8 @@ async function fetchSettings() {
         state.lang = d.language || 'en';
         state.dark_mode = d.dark_mode !== false;
         state.proxy = d.proxy || '';
+        state.target_games_raw = d.target_games || '';
+        state.target_campaign_id = d.target_campaign_id || '';
         state.mining_strategy = d.mining_strategy || 'smart_priority';
         state.auto_claim = d.auto_claim !== false;
         // Apply dark mode
@@ -405,6 +444,8 @@ async function fetchSettings() {
         // Apply proxy input
         const proxyInput = document.getElementById('proxy-input');
         if (proxyInput) proxyInput.value = state.proxy;
+        const tgInput = document.getElementById('target-games-input');
+        if (tgInput) tgInput.value = state.target_games_raw;
         // Apply mining strategy
         const strategyRadio = document.querySelector(`input[name="mining_strategy"][value="${state.mining_strategy}"]`);
         if (strategyRadio) strategyRadio.checked = true;
@@ -673,7 +714,18 @@ function renderInventory() {
         gameDiv.appendChild(el('span', {class:'campaign-badge priority'}, priorityLabel));
         gameDiv.appendChild(el('span', {class:'campaign-badge ' + (camp.status || '')}, t('inv.status.' + camp.status, {}, camp.status)));
         header.appendChild(gameDiv);
-        header.appendChild(el('div', {class:'campaign-name-link'}, camp.name));
+        const nameRow = el('div', {class:'campaign-name-row'});
+        nameRow.appendChild(el('div', {class:'campaign-name-link'}, camp.name));
+        if (camp.status === 'active') {
+            const isLocked = state.target_campaign_id === camp.id;
+            const mineBtn = el('button', {class: 'mine-camp-btn' + (isLocked ? ' active' : '')}, isLocked ? t('inv.mining') : t('inv.mine'));
+            mineBtn.onclick = (e) => {
+                e.stopPropagation();
+                selectCampaignToMine(isLocked ? '' : camp.id);
+            };
+            nameRow.appendChild(mineBtn);
+        }
+        header.appendChild(nameRow);
         if (camp.organization?.name) {
             header.appendChild(el('div', {class:'campaign-org'}, camp.organization.name));
         }
@@ -824,6 +876,19 @@ document.addEventListener('DOMContentLoaded', () => {
             await saveSettings({mining_strategy: state.mining_strategy});
         });
     });
+
+    // Target Games input
+    const tgInput = document.getElementById('target-games-input');
+    const tgSaveBtn = document.getElementById('target-games-save-btn');
+    if (tgSaveBtn && tgInput) {
+        tgSaveBtn.addEventListener('click', async () => {
+            state.target_games_raw = tgInput.value.trim();
+            await saveSettings({target_games: state.target_games_raw, target_campaign_id: ''});
+            tgSaveBtn.textContent = t('set.actions.saved');
+            setTimeout(() => { tgSaveBtn.textContent = t('set.actions.save'); }, 2000);
+            setTimeout(() => { fetchStatus(); fetchCampaigns(); }, 800);
+        });
+    }
 
     // Proxy input
     const proxyInput = document.getElementById('proxy-input');

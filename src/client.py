@@ -213,7 +213,7 @@ class KickClient:
                 last_user_event = time.time()
                 last_cat_check = time.time()
 
-                while not state.stop_signal:
+                while not state.stop_signal and not state.switch_requested:
                     counter += 1
 
                     # 交替发送 ping 和 handshake（模仿 kickautodrops）
@@ -267,8 +267,8 @@ class KickClient:
                         # 等待剩余时间
                         wait_time = 60 - time_since_last
                         # 在等待期间继续发送 ping/handshake
-                        while wait_time > 0:
-                            chunk = min(wait_time, 10)  # 每次最多等 10 秒
+                        while wait_time > 0 and not state.stop_signal and not state.switch_requested:
+                            chunk = min(wait_time, 1)
                             await asyncio.sleep(chunk)
                             wait_time -= chunk
                             # 如果快到 60 秒了，跳出循环发送 user_event

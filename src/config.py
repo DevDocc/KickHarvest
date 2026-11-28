@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -9,12 +10,29 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 COOKIES_FILE = DATA_DIR / "cookies.json"
 STATE_FILE = DATA_DIR / "state.json"
 LOG_FILE = DATA_DIR / "farmer.log"
+SETTINGS_FILE = DATA_DIR / "settings.json"
+
+
+def load_runtime_settings():
+    """Load persisted settings.json if present."""
+    try:
+        if SETTINGS_FILE.exists():
+            return json.loads(SETTINGS_FILE.read_text())
+    except Exception:
+        pass
+    return {}
 
 
 def get_target_games():
-    """Return normalized lowercase game filters from TARGET_GAMES env var."""
-    raw = os.environ.get("TARGET_GAMES", "")
-    return [g.strip().lower() for g in raw.split(",") if g.strip()]
+    """Return normalized lowercase game filters from settings.json or TARGET_GAMES env var."""
+    s = load_runtime_settings()
+    raw = s["target_games"] if "target_games" in s else os.environ.get("TARGET_GAMES", "")
+    return [g.strip().lower() for g in str(raw or "").split(",") if g.strip()]
+
+
+def get_target_campaign_id():
+    """Return manually selected campaign ID if set in settings.json."""
+    return str(load_runtime_settings().get("target_campaign_id") or "").strip()
 
 
 def matches_target_games(category, targets=None):

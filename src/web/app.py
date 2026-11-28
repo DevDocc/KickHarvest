@@ -21,6 +21,8 @@ DEFAULT_SETTINGS = {
     "mining_strategy": "smart_priority",
     "proxy": "",
     "auto_claim": True,
+    "target_games": os.environ.get("TARGET_GAMES", ""),
+    "target_campaign_id": "",
 }
 
 _ssl_ctx = ssl.create_default_context()
@@ -191,6 +193,7 @@ def create_app():
         return jsonify({
             "authenticated": _cookies_exist(),
             "target_games": config.get_target_games(),
+            "target_campaign_id": config.get_target_campaign_id(),
             "streamers": state.get_priorities(),
             "farmer": {
                 "status": status,
@@ -466,6 +469,23 @@ def create_app():
                 except Exception:
                     pass
 
+    @app.route("/api/mine_campaign", methods=["POST"])
+    def api_mine_campaign():
+        data = request.get_json(force=True)
+        cid = str(data.get("campaign_id") or "").strip()
+        current = load_settings()
+        current["target_campaign_id"] = cid
+        try:
+            save_settings(current)
+        except Exception as e:
+            return jsonify({"error": f"Failed to save settings: {e}"}), 500
+
+        if farmer.is_running:
+            state.request_switch()
+        elif _cookies_exist():
+            run_async(farmer.run())
+        return jsonify({"ok": True, "target_campaign_id": cid})
+
     @app.route("/api/settings")
     def api_settings():
         return jsonify(load_settings())
@@ -474,6 +494,8 @@ def create_app():
     def api_save_settings_route():
         data = request.get_json(force=True)
         current = load_settings()
+        prev_games = current.get("target_games", "")
+        prev_cid = current.get("target_campaign_id", "")
         for key in DEFAULT_SETTINGS:
             if key in data:
                 current[key] = data[key]
@@ -481,6 +503,11 @@ def create_app():
             save_settings(current)
         except Exception as e:
             return jsonify({"error": f"Failed to save settings: {e}"}), 500
+        if farmer.is_running and (
+            current.get("target_games", "") != prev_games
+            or current.get("target_campaign_id", "") != prev_cid
+        ):
+            state.request_switch()
         return jsonify({"ok": True, "settings": current})
 
     @app.route("/api/test_proxy", methods=["POST"])

@@ -300,6 +300,7 @@ class Farmer:
                         self._claim_task = asyncio.create_task(self._claim_checker(cookies))
 
                         await self._farm_stream(target, cookies)
+                        state.clear_switch()
 
                         # Cancel claim checker when stream ends
                         if self._claim_task:
@@ -334,9 +335,15 @@ class Farmer:
             )
             if not data:
                 return []
+            raw_active = [c for c in data.get("data", []) if c.get("status") == "active"]
+            target_cid = config.get_target_campaign_id()
+            if target_cid:
+                picked = [c for c in raw_active if str(c.get("id") or "") == target_cid]
+                if picked:
+                    return picked
             active = [
-                c for c in data.get("data", [])
-                if c.get("status") == "active" and config.matches_target_games(c.get("category"))
+                c for c in raw_active
+                if config.matches_target_games(c.get("category"))
             ]
             if not active and data.get("data"):
                 logger.info(f"No active campaigns ({len(data['data'])} total, all expired/upcoming)")
@@ -529,7 +536,7 @@ class Farmer:
                                 )
                                 if all_claimed:
                                     state.log("All rewards claimed for this campaign! Switching to next...")
-                                    state.request_stop()
+                                    state.request_switch()
                             else:
                                 state.log(f"✗ Claim failed")
                                 self._save_claim_failure(reward_id)
