@@ -1,7 +1,7 @@
-# Kick Drop Miner Pro - 带 TLS 指纹伪装
+# KickHarvest - Kick drops & XP farmer with TLS fingerprint bypass
 FROM python:3.10-slim
 
-LABEL org.opencontainers.image.title="Kick Drop Miner Pro"
+LABEL org.opencontainers.image.title="KickHarvest"
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

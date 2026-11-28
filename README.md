@@ -1,6 +1,6 @@
 <p align="center">
-  <h1 align="center">kickdropsVPS</h1>
-  <p align="center">VPS-ready fork of <a href="https://github.com/Ab-code520/kick-miner-pro">kick-miner-pro</a> — AFK Kick.com drop miner with game filtering and automatic offline/category-switch recovery</p>
+  <h1 align="center">KickHarvest</h1>
+  <p align="center">VPS-ready fork of <a href="https://github.com/Ab-code520/kick-miner-pro">kick-miner-pro</a> — AFK Kick.com drop &amp; XP farmer with game filtering, campaign queue, daily rewards, and stall protection</p>
 </p>
 
 ---
