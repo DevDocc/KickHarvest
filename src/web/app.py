@@ -16,7 +16,7 @@ from src.cookies import get_token_string, cookies_exist
 SETTINGS_FILE = str(config.DATA_DIR / "settings.json")
 
 DEFAULT_SETTINGS = {
-    "language": "zh",
+    "language": "en",
     "dark_mode": True,
     "mining_strategy": "smart_priority",
     "proxy": "",
@@ -551,7 +551,7 @@ def create_app():
 
     @app.route("/api/lang")
     def api_lang():
-        return jsonify({"lang": load_settings().get("language", "zh")})
+        return jsonify({"lang": load_settings().get("language", "en")})
 
     @app.route("/api/set_lang/<lang>", methods=["POST"])
     def api_set_lang(lang):

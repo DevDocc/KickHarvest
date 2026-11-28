@@ -61,6 +61,7 @@ const i18n = {
         'inv.unclaimed_not_completed': '{claimed} / {total} 未领取 · 未完成',
         'set.general.title': '通用',
         'set.general.dark_mode': '暗色模式',
+        'set.general.auto_claim': '自动领取奖励',
         'set.general.proxy': '代理设置',
         'set.general.proxy_help': 'HTTP 代理地址 (例: http://192.168.1.1:7890)',
         'set.general.language': '语言',
@@ -148,7 +149,7 @@ const i18n = {
         'inv.not_completed': 'Not Completed',
         'inv.claimed_not_completed': '{claimed} / {total} claimed · Not Completed',
         'inv.unclaimed_not_completed': '{claimed} / {total} unclaimed · Not Completed',
-        'set.general.title': 'General', 'set.general.dark_mode': 'Dark Mode',
+        'set.general.title': 'General', 'set.general.dark_mode': 'Dark Mode', 'set.general.auto_claim': 'Auto-claim rewards',
         'set.general.proxy': 'Proxy Settings', 'set.general.proxy_help': 'HTTP proxy address (e.g. http://192.168.1.1:7890)',
         'set.general.language': 'Language',
         'set.mining.title': 'Mining Strategy',
@@ -181,7 +182,7 @@ const i18n = {
     }
 };
 
-const state = { lang: 'zh', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], profile: null, lastLogCount: 0 };
+const state = { lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], profile: null, lastLogCount: 0 };
 const t = (key, r = {}) => { let s = i18n[state.lang]?.[key] || i18n.en[key] || key; Object.entries(r).forEach(([k,v]) => s = s.replaceAll(`{${k}}`, v)); return s; };
 
 function applyI18n() {
@@ -391,7 +392,7 @@ async function fetchSettings() {
     try {
         const r = await fetch('/api/settings'); if (!r.ok) return;
         const d = await r.json();
-        state.lang = d.language || 'zh';
+        state.lang = d.language || 'en';
         state.dark_mode = d.dark_mode !== false;
         state.proxy = d.proxy || '';
         state.mining_strategy = d.mining_strategy || 'smart_priority';
