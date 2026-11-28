@@ -223,6 +223,23 @@ function el(tag, attrs = {}, text, cb) {
     return e;
 }
 
+const ICONS = {
+    up: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l4-4 4 4"/></svg>',
+    down: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>',
+    close: '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+};
+
+function makeIconBtn(iconName, cls, title, onClick, disabled = false) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = cls;
+    btn.title = title;
+    btn.disabled = disabled;
+    btn.innerHTML = ICONS[iconName] || '';
+    if (!disabled && onClick) btn.onclick = onClick;
+    return btn;
+}
+
 // ==================== Tab Navigation ====================
 document.querySelectorAll('.tab-button').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -231,6 +248,10 @@ document.querySelectorAll('.tab-button').forEach(btn => {
         btn.classList.add('active');
         document.getElementById(btn.dataset.tab + '-tab').classList.add('active');
     });
+});
+document.getElementById('brand-home')?.addEventListener('click', () => {
+    document.querySelector('.tab-button[data-tab="main"]')?.click();
+    window.scrollTo({top: 0, behavior: 'smooth'});
 });
 
 // ==================== Data Fetching ====================
@@ -380,9 +401,7 @@ function renderTargetFilter() {
             ? `🎯 Queue (${queue.length}): ${locked ? locked.name : headId} → …`
             : `🎯 Locked: ${locked ? locked.name : headId}`;
         pill.appendChild(el('span', {}, label));
-        const clr = el('button', {class: 'pill-clear-btn', title: 'Clear queue'}, '×');
-        clr.onclick = () => queueAction('clear');
-        pill.appendChild(clr);
+        pill.appendChild(makeIconBtn('close', 'pill-clear-btn', 'Clear queue', () => queueAction('clear')));
         return;
     }
     if (!state.target_games || !state.target_games.length) {
@@ -779,19 +798,9 @@ function renderHomeCampaigns(activeId) {
 
         if (qIdx >= 0) {
             const ctrls = el('div', {class: 'queue-ctrls'});
-            if (qIdx > 0) {
-                const up = el('button', {class: 'q-btn', title: 'Move up'}, '↑');
-                up.onclick = () => queueAction('move', c.id, 'up');
-                ctrls.appendChild(up);
-            }
-            if (qIdx < queuedCamps.length - 1) {
-                const dn = el('button', {class: 'q-btn', title: 'Move down'}, '↓');
-                dn.onclick = () => queueAction('move', c.id, 'down');
-                ctrls.appendChild(dn);
-            }
-            const rm = el('button', {class: 'q-btn', title: 'Remove from queue'}, '×');
-            rm.onclick = () => queueAction('remove', c.id);
-            ctrls.appendChild(rm);
+            ctrls.appendChild(makeIconBtn('up', 'q-btn', 'Move up', () => queueAction('move', c.id, 'up'), qIdx === 0));
+            ctrls.appendChild(makeIconBtn('down', 'q-btn', 'Move down', () => queueAction('move', c.id, 'down'), qIdx >= queuedCamps.length - 1));
+            ctrls.appendChild(makeIconBtn('close', 'q-btn q-remove', 'Remove from queue', () => queueAction('remove', c.id)));
             topRow.appendChild(ctrls);
         }
         item.appendChild(topRow);
