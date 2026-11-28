@@ -1348,6 +1348,37 @@ header h1 {
     border-color: var(--accent-color);
     color: var(--accent-color);
 }
+.home-camp-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.queue-ctrls, .camp-action-btns {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+.q-btn {
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    border-radius: 4px;
+    width: 22px;
+    height: 22px;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+}
+.q-btn:hover {
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+}
+.mine-camp-btn.queued {
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+}
 .drop-head-row {
     display: flex;
     align-items: center;

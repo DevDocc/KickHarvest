@@ -193,6 +193,17 @@ class Farmer:
         self._claim_task = None
         self._settings_cache = None
         self._settings_cache_time = 0
+        self._active_campaign_id = None
+        self._active_streamer = None
+        self._last_progress_units = None
+        self._last_progress_time = 0.0
+        self._stalled_streamers = {}
+
+    def _get_excluded_streamers(self):
+        """Return currently stalled streamers whose cooldown hasn't expired."""
+        now = time.time()
+        self._stalled_streamers = {u: exp for u, exp in self._stalled_streamers.items() if exp > now}
+        return list(self._stalled_streamers.keys())
 
     def _load_claim_failures(self):
         try:
@@ -272,8 +283,8 @@ class Farmer:
                         await asyncio.sleep(30)
                         continue
 
-                    campaigns = await self._get_campaigns(cookies)
-                    if not campaigns:
+                    raw_campaigns = await self._get_campaigns(cookies)
+                    if not raw_campaigns:
                         state.log("No active campaigns found. Retrying in 60s...")
                         await asyncio.sleep(60)
                         continue
@@ -281,21 +292,33 @@ class Farmer:
                     # Fetch progress data to determine actual completion status
                     progress_data = await _run_sync(_get_progress, cookies, self.client)
 
-                    # Check if all active campaigns are truly complete
+                    def _has_work(camp):
+                        cid = str(camp.get("id", ""))
+                        return any(not _is_reward_done(r, cid, progress_data) for r in camp.get("rewards", []))
+
                     active_with_work = []
-                    for c in campaigns:
-                        cid = str(c.get("id", ""))
-                        unclaimed = [r for r in c.get("rewards", []) if not _is_reward_done(r, cid, progress_data)]
-                        if unclaimed:
-                            active_with_work.append(c)
+                    queue = config.get_campaign_queue()
+                    if queue:
+                        by_id = {str(c.get("id", "")): c for c in raw_campaigns}
+                        new_queue = [cid for cid in queue if cid in by_id and _has_work(by_id[cid])]
+                        if new_queue != queue:
+                            config.save_runtime_settings_fields({
+                                "campaign_queue": new_queue,
+                                "target_campaign_id": new_queue[0] if new_queue else "",
+                            })
+                            self._settings_cache = None
+                            if not new_queue:
+                                state.log("Campaign queue completed — returning to Target Games filter.")
+                        if new_queue:
+                            active_with_work = [by_id[new_queue[0]]]
 
                     if not active_with_work:
-                        if config.get_target_campaign_id():
-                            s = config.load_runtime_settings()
-                            s["target_campaign_id"] = ""
-                            config.SETTINGS_FILE.write_text(json.dumps(s, indent=4, ensure_ascii=False))
-                            state.log("Locked campaign completed — returning to Target Games filter.")
-                            continue
+                        active_with_work = [
+                            c for c in raw_campaigns
+                            if config.matches_target_games(c.get("category")) and _has_work(c)
+                        ]
+
+                    if not active_with_work:
                         state.log("All rewards completed! Nothing to farm.")
                         await asyncio.sleep(300)  # Check again in 5 min
                         continue
@@ -342,18 +365,9 @@ class Farmer:
             if not data:
                 return []
             raw_active = [c for c in data.get("data", []) if c.get("status") == "active"]
-            target_cid = config.get_target_campaign_id()
-            if target_cid:
-                picked = [c for c in raw_active if str(c.get("id") or "") == target_cid]
-                if picked:
-                    return picked
-            active = [
-                c for c in raw_active
-                if config.matches_target_games(c.get("category"))
-            ]
-            if not active and data.get("data"):
+            if not raw_active and data.get("data"):
                 logger.info(f"No active campaigns ({len(data['data'])} total, all expired/upcoming)")
-            return active
+            return raw_active
         except Exception as e:
             logger.error(f"Failed to fetch campaigns: {e}")
         return []
@@ -391,6 +405,7 @@ class Farmer:
                         return {
                             "username": username,
                             "channel_id": data.get("id"),
+                            "campaign_id": str(entry["campaign"].get("id") or ""),
                             "campaign_name": entry["name"],
                             "is_campaign_channel": True,
                             "expected_category_id": (entry["campaign"].get("category") or {}).get("id"),
@@ -404,8 +419,9 @@ class Farmer:
             cat_name = general[0]["campaign"].get("category", {}).get("name", "Unknown")
             if cat_id:
                 state.log(f"No Team streamers live, falling back to random {cat_name} streamer")
-                target = await _run_sync(self.client.get_random_stream, cat_id)
+                target = await _run_sync(self.client.get_random_stream, cat_id, self._get_excluded_streamers())
                 if target:
+                    target["campaign_id"] = str(general[0]["campaign"].get("id") or "")
                     target["campaign_name"] = general[0]["name"]
                     target["is_campaign_channel"] = False
                     target["expected_category_id"] = cat_id
@@ -415,8 +431,9 @@ class Farmer:
         if campaigns:
             cat_id = str(campaigns[0].get("category", {}).get("id", ""))
             if cat_id:
-                target = await _run_sync(self.client.get_random_stream, cat_id)
+                target = await _run_sync(self.client.get_random_stream, cat_id, self._get_excluded_streamers())
                 if target:
+                    target["campaign_id"] = str(campaigns[0].get("id") or "")
                     target["campaign_name"] = "Fallback"
                     target["is_campaign_channel"] = False
                     target["expected_category_id"] = cat_id
@@ -448,14 +465,22 @@ class Farmer:
             state.set_streamer(None)
             return
 
-        await self.client.connect_ws(
-            target["channel_id"],
-            token,
-            username,
-            livestream_id,
-            expected_category_id=target.get("expected_category_id"),
-        )
-        state.set_streamer(None)
+        self._active_campaign_id = target.get("campaign_id") or None
+        self._active_streamer = username
+        self._last_progress_units = None
+        self._last_progress_time = time.time()
+        try:
+            await self.client.connect_ws(
+                target["channel_id"],
+                token,
+                username,
+                livestream_id,
+                expected_category_id=target.get("expected_category_id"),
+            )
+        finally:
+            self._active_campaign_id = None
+            self._active_streamer = None
+            state.set_streamer(None)
 
     async def _try_claim_rewards(self, cookies):
         """Check progress and auto-claim completed rewards."""
@@ -489,6 +514,22 @@ class Farmer:
             for item in progress_list:
                 campaign_id = item.get("campaign_id") or item.get("id")
                 campaign_progress = item.get("progress_units", 0)
+
+                if (
+                    self._active_campaign_id
+                    and self._active_streamer
+                    and str(campaign_id) == str(self._active_campaign_id)
+                    and not state.switch_requested
+                ):
+                    units = int(campaign_progress or 0)
+                    now_ts = time.time()
+                    if self._last_progress_units is None or units > self._last_progress_units:
+                        self._last_progress_units = units
+                        self._last_progress_time = now_ts
+                    elif now_ts - self._last_progress_time >= 300:
+                        self._stalled_streamers[self._active_streamer.lower()] = now_ts + 600
+                        state.log(f"No progress on {self._active_streamer} for 5 min, switching streamer...")
+                        state.request_switch()
 
                 for r in item.get("rewards", []):
                     reward_id = r.get("reward_id") or r.get("id")

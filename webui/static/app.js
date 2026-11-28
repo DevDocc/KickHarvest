@@ -190,7 +190,7 @@ const i18n = {
     }
 };
 
-const state = { lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], target_games_raw: '', target_campaign_id: '', profile: null, lastLogCount: 0, lastFilterKey: '', lastChannelsKey: '', lastCampaignsKey: '', lastProfileKey: '' };
+const state = { lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], target_games_raw: '', target_campaign_id: '', campaign_queue: [], profile: null, lastLogCount: 0, lastLogKey: '', lastFilterKey: '', lastChannelsKey: '', lastCampaignsKey: '', lastProfileKey: '' };
 const t = (key, r = {}) => { let s = i18n[state.lang]?.[key] || i18n.en[key] || key; Object.entries(r).forEach(([k,v]) => s = s.replaceAll(`{${k}}`, v)); return s; };
 
 function applyI18n() {
@@ -279,16 +279,20 @@ async function fetchStatus() {
         const r = await fetch('/api/status'); if (!r.ok) return;
         const d = await r.json();
         const prevCid = state.target_campaign_id;
+        const prevQueue = (state.campaign_queue || []).join(',');
         const prevCamp = state.farmer?.campaign || '';
         const prevGames = (state.target_games || []).join(',');
         state.farmer = d.farmer;  // 保存 farmer 状态
         state.target_games = d.target_games || [];
         state.target_campaign_id = d.target_campaign_id || '';
+        state.campaign_queue = d.campaign_queue || (state.target_campaign_id ? [state.target_campaign_id] : []);
         renderTargetFilter();
-        if (prevCid !== state.target_campaign_id) renderInventory();
+        const queueChanged = prevQueue !== state.campaign_queue.join(',');
+        if (prevCid !== state.target_campaign_id || queueChanged) renderInventory();
         if (
             Object.keys(state.campaigns).length &&
             (prevCid !== state.target_campaign_id ||
+             queueChanged ||
              prevCamp !== (state.farmer?.campaign || '') ||
              prevGames !== state.target_games.join(','))
         ) {
@@ -360,17 +364,22 @@ async function fetchProfile(force = false) {
 function renderTargetFilter() {
     const pill = document.getElementById('target-games-pill');
     if (!pill) return;
-    const locked = state.target_campaign_id ? state.campaigns[state.target_campaign_id] : null;
-    const key = `${state.lang}|${state.target_campaign_id}|${locked?.name || ''}|${(state.target_games || []).join(',')}`;
+    const queue = state.campaign_queue || [];
+    const headId = queue[0] || state.target_campaign_id || '';
+    const locked = headId ? state.campaigns[headId] : null;
+    const key = `${state.lang}|${queue.join(',')}|${locked?.name || ''}|${(state.target_games || []).join(',')}`;
     if (key === state.lastFilterKey) return;
     state.lastFilterKey = key;
 
     pill.innerHTML = '';
-    if (state.target_campaign_id) {
+    if (queue.length > 0) {
         pill.style.display = 'inline-flex';
-        pill.appendChild(el('span', {}, '🎯 Locked: ' + (locked ? locked.name : state.target_campaign_id)));
-        const clr = el('button', {class: 'pill-clear-btn', title: 'Clear campaign lock'}, '×');
-        clr.onclick = () => selectCampaignToMine('');
+        const label = queue.length > 1
+            ? `🎯 Queue (${queue.length}): ${locked ? locked.name : headId} → …`
+            : `🎯 Locked: ${locked ? locked.name : headId}`;
+        pill.appendChild(el('span', {}, label));
+        const clr = el('button', {class: 'pill-clear-btn', title: 'Clear queue'}, '×');
+        clr.onclick = () => queueAction('clear');
         pill.appendChild(clr);
         return;
     }
@@ -390,12 +399,34 @@ async function selectCampaignToMine(campaignId) {
             body: JSON.stringify({campaign_id: campaignId || ''}),
         });
         if (r.ok) {
-            state.target_campaign_id = campaignId || '';
+            const res = await r.json();
+            state.campaign_queue = res.campaign_queue || [];
+            state.target_campaign_id = res.target_campaign_id || '';
             renderTargetFilter();
             renderInventory();
+            renderProgress();
             setTimeout(() => { fetchStatus(); fetchCampaigns(true); }, 800);
         }
     } catch (e) { console.warn('selectCampaignToMine:', e); }
+}
+
+async function queueAction(action, campaignId = '', direction = '') {
+    try {
+        const r = await fetch('/api/queue', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({action, campaign_id: campaignId, direction}),
+        });
+        if (r.ok) {
+            const res = await r.json();
+            state.campaign_queue = res.campaign_queue || [];
+            state.target_campaign_id = res.target_campaign_id || '';
+            renderTargetFilter();
+            renderInventory();
+            renderProgress();
+            setTimeout(() => { fetchStatus(); fetchCampaigns(true); }, 800);
+        }
+    } catch (e) { console.warn('queueAction:', e); }
 }
 
 function renderProfile() {
@@ -704,30 +735,64 @@ function renderHomeCampaigns(activeId) {
     const list = document.getElementById('home-campaigns-list');
     if (!list) return;
     list.innerHTML = '';
+    const queue = state.campaign_queue || [];
     const targets = state.target_games || [];
-    const activeCamps = Object.values(state.campaigns).filter(c => {
-        if (c.status !== 'active') return false;
-        if (c.id === activeId || c.id === state.target_campaign_id) return true;
+
+    const queuedCamps = queue
+        .map(cid => state.campaigns[cid])
+        .filter(c => c && c.status === 'active');
+
+    const fallbackCamps = Object.values(state.campaigns).filter(c => {
+        if (c.status !== 'active' || queue.includes(c.id)) return false;
+        if (c.id === activeId) return true;
         if (!targets.length) return true;
         const catName = (c.category?.name || '').toLowerCase();
         return targets.some(tg => catName.includes(tg));
     });
-    if (!activeCamps.length) return;
 
-    list.appendChild(el('div', {class: 'home-campaigns-title'}, t('main.progress.active_campaigns')));
-    activeCamps.forEach(c => {
+    const allToShow = [...queuedCamps, ...fallbackCamps];
+    if (!allToShow.length) return;
+
+    const titleText = queuedCamps.length
+        ? `${t('main.progress.active_campaigns')} (${queuedCamps.length} queued)`
+        : t('main.progress.active_campaigns');
+    list.appendChild(el('div', {class: 'home-campaigns-title'}, titleText));
+
+    allToShow.forEach(c => {
+        const qIdx = queue.indexOf(c.id);
         const item = el('div', {class: 'home-camp-item' + (c.id === activeId ? ' is-current' : '')});
+        const topRow = el('div', {class: 'home-camp-top'});
         const left = el('div', {class: 'home-camp-left'});
         if (c.category?.image_url) {
             left.appendChild(makeImg(c.category.image_url, c.name, 'home-camp-cat-img'));
         }
         const meta = el('div', {class: 'home-camp-meta'});
-        meta.appendChild(el('div', {class: 'home-camp-name'}, c.name));
+        const titleLine = qIdx >= 0 ? `#${qIdx + 1} ${c.name}` : c.name;
+        meta.appendChild(el('div', {class: 'home-camp-name'}, titleLine));
         const units = c.progress_units || 0;
         const maxReq = Math.max(0, ...(c.rewards || []).map(r => r.required_units || 0));
         meta.appendChild(el('div', {class: 'home-camp-sub'}, `${c.category?.name || ''} • ${units} / ${maxReq} min`));
         left.appendChild(meta);
-        item.appendChild(left);
+        topRow.appendChild(left);
+
+        if (qIdx >= 0) {
+            const ctrls = el('div', {class: 'queue-ctrls'});
+            if (qIdx > 0) {
+                const up = el('button', {class: 'q-btn', title: 'Move up'}, '↑');
+                up.onclick = () => queueAction('move', c.id, 'up');
+                ctrls.appendChild(up);
+            }
+            if (qIdx < queuedCamps.length - 1) {
+                const dn = el('button', {class: 'q-btn', title: 'Move down'}, '↓');
+                dn.onclick = () => queueAction('move', c.id, 'down');
+                ctrls.appendChild(dn);
+            }
+            const rm = el('button', {class: 'q-btn', title: 'Remove from queue'}, '×');
+            rm.onclick = () => queueAction('remove', c.id);
+            ctrls.appendChild(rm);
+            topRow.appendChild(ctrls);
+        }
+        item.appendChild(topRow);
 
         const badges = el('div', {class: 'home-camp-badges'});
         (c.rewards || []).forEach(r => {
@@ -794,13 +859,29 @@ function renderInventory() {
         const nameRow = el('div', {class:'campaign-name-row'});
         nameRow.appendChild(el('div', {class:'campaign-name-link'}, camp.name));
         if (camp.status === 'active') {
-            const isLocked = state.target_campaign_id === camp.id;
-            const mineBtn = el('button', {class: 'mine-camp-btn' + (isLocked ? ' active' : '')}, isLocked ? t('inv.mining') : t('inv.mine'));
+            const queue = state.campaign_queue || [];
+            const qIdx = queue.indexOf(camp.id);
+            const isHead = qIdx === 0;
+            const btns = el('div', {class: 'camp-action-btns'});
+
+            const mineBtn = el('button', {class: 'mine-camp-btn' + (isHead ? ' active' : '')}, isHead ? t('inv.mining') : t('inv.mine'));
             mineBtn.onclick = (e) => {
                 e.stopPropagation();
-                selectCampaignToMine(isLocked ? '' : camp.id);
+                if (isHead) queueAction('remove', camp.id);
+                else selectCampaignToMine(camp.id);
             };
-            nameRow.appendChild(mineBtn);
+            btns.appendChild(mineBtn);
+
+            if (!isHead) {
+                const inQ = qIdx > 0;
+                const qBtn = el('button', {class: 'mine-camp-btn' + (inQ ? ' queued' : '')}, inQ ? `#${qIdx + 1} ×` : '+ Queue');
+                qBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    queueAction(inQ ? 'remove' : 'add', camp.id);
+                };
+                btns.appendChild(qBtn);
+            }
+            nameRow.appendChild(btns);
         }
         header.appendChild(nameRow);
         if (camp.organization?.name) {

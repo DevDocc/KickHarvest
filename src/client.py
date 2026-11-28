@@ -102,22 +102,27 @@ class KickClient:
                 raise
         return None
 
-    def get_random_stream(self, category_id):
+    def get_random_stream(self, category_id, exclude=None):
         url = f"https://web.kick.com/api/v1/livestreams?limit=10&sort=viewer_count_desc&category_id={category_id}"
+        exclude_set = {u.lower() for u in (exclude or []) if u}
         try:
             data = self._request(url)
             if data and "data" in data:
                 streams = data["data"] if isinstance(data["data"], list) else data["data"].get("livestreams", [])
                 if streams:
-                    # Shuffle and try each until we find one with valid slug/id
-                    candidates = streams[:5]
+                    candidates = streams[:8]
                     random.shuffle(candidates)
+                    fallback = None
                     for s in candidates:
                         ch = s.get("channel", s)
                         username = ch.get("slug")
                         channel_id = ch.get("id")
                         if username and channel_id:
-                            return {"username": username, "channel_id": channel_id}
+                            if username.lower() not in exclude_set:
+                                return {"username": username, "channel_id": channel_id}
+                            if fallback is None:
+                                fallback = {"username": username, "channel_id": channel_id}
+                    return fallback
         except Exception as e:
             logger.error(f"Failed to get random stream: {e}")
         return None

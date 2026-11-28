@@ -23,6 +23,7 @@ DEFAULT_SETTINGS = {
     "auto_claim": True,
     "target_games": os.environ.get("TARGET_GAMES", ""),
     "target_campaign_id": "",
+    "campaign_queue": [],
 }
 
 _ssl_ctx = ssl.create_default_context()
@@ -190,10 +191,12 @@ def create_app():
         else:
             action = "Idle"
             status = "STOPPED"
+        queue = config.get_campaign_queue()
         return jsonify({
             "authenticated": _cookies_exist(),
             "target_games": config.get_target_games(),
-            "target_campaign_id": config.get_target_campaign_id(),
+            "target_campaign_id": queue[0] if queue else "",
+            "campaign_queue": queue,
             "streamers": state.get_priorities(),
             "farmer": {
                 "status": status,
@@ -510,7 +513,13 @@ def create_app():
         data = request.get_json(force=True)
         cid = str(data.get("campaign_id") or "").strip()
         current = load_settings()
-        current["target_campaign_id"] = cid
+        queue = config.get_campaign_queue()
+        if cid:
+            queue = [cid] + [q for q in queue if q != cid]
+        else:
+            queue = []
+        current["campaign_queue"] = queue
+        current["target_campaign_id"] = queue[0] if queue else ""
         try:
             save_settings(current)
         except Exception as e:
@@ -520,7 +529,49 @@ def create_app():
             state.request_switch()
         elif _cookies_exist():
             run_async(farmer.run())
-        return jsonify({"ok": True, "target_campaign_id": cid})
+        return jsonify({"ok": True, "target_campaign_id": current["target_campaign_id"], "campaign_queue": queue})
+
+    @app.route("/api/queue", methods=["POST"])
+    def api_queue():
+        data = request.get_json(force=True)
+        action = str(data.get("action") or "").strip().lower()
+        cid = str(data.get("campaign_id") or "").strip()
+        direction = str(data.get("direction") or "").strip().lower()
+
+        current = load_settings()
+        queue = config.get_campaign_queue()
+        old_head = queue[0] if queue else ""
+
+        if action == "add" and cid:
+            if cid not in queue:
+                queue.append(cid)
+        elif action == "remove" and cid:
+            queue = [q for q in queue if q != cid]
+        elif action == "move" and cid in queue:
+            idx = queue.index(cid)
+            if direction == "up" and idx > 0:
+                queue[idx - 1], queue[idx] = queue[idx], queue[idx - 1]
+            elif direction == "down" and idx < len(queue) - 1:
+                queue[idx + 1], queue[idx] = queue[idx], queue[idx + 1]
+        elif action == "clear":
+            queue = []
+        else:
+            return jsonify({"error": "Invalid queue action"}), 400
+
+        new_head = queue[0] if queue else ""
+        current["campaign_queue"] = queue
+        current["target_campaign_id"] = new_head
+        try:
+            save_settings(current)
+        except Exception as e:
+            return jsonify({"error": f"Failed to save queue: {e}"}), 500
+
+        if new_head != old_head:
+            if farmer.is_running:
+                state.request_switch()
+            elif new_head and _cookies_exist():
+                run_async(farmer.run())
+        return jsonify({"ok": True, "campaign_queue": queue, "target_campaign_id": new_head})
 
     @app.route("/api/settings")
     def api_settings():

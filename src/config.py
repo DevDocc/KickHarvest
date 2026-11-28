@@ -35,6 +35,30 @@ def get_target_campaign_id():
     return str(load_runtime_settings().get("target_campaign_id") or "").strip()
 
 
+def get_campaign_queue():
+    """Return ordered list of queued campaign IDs (falling back to target_campaign_id if set)."""
+    s = load_runtime_settings()
+    q = s.get("campaign_queue")
+    if isinstance(q, list) and q:
+        seen = []
+        for cid in q:
+            val = str(cid or "").strip()
+            if val and val not in seen:
+                seen.append(val)
+        return seen
+    legacy = str(s.get("target_campaign_id") or "").strip()
+    return [legacy] if legacy else []
+
+
+def save_runtime_settings_fields(updates):
+    """Merge updates into settings.json safely."""
+    s = load_runtime_settings()
+    s.update(updates)
+    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    SETTINGS_FILE.write_text(json.dumps(s, indent=4, ensure_ascii=False))
+    return s
+
+
 def matches_target_games(category, targets=None):
     """Return True if a Kick category dict matches TARGET_GAMES (or if no filter is set)."""
     if targets is None:
