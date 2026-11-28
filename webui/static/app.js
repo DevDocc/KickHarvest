@@ -435,6 +435,48 @@ function renderProfile() {
     if (p.total_xp != null) {
         box.appendChild(el('div', {class: 'profile-total-xp'}, t('main.profile.total_xp', {total: Number(p.total_xp).toLocaleString()})));
     }
+
+    const challenges = Array.isArray(p.challenges) ? p.challenges : [];
+    if (challenges.length) {
+        const chWrap = el('div', {class: 'daily-challenges-list'});
+        challenges.forEach(ch => {
+            const row = el('div', {class: 'daily-ch-row'});
+            const left = el('div', {class: 'daily-ch-left'});
+            if (ch.thumbnail_url) {
+                left.appendChild(makeImg(ch.thumbnail_url, ch.name, 'daily-ch-icon'));
+            }
+            const meta = el('div', {class: 'daily-ch-meta'});
+            meta.appendChild(el('div', {class: 'daily-ch-name'}, ch.name));
+            meta.appendChild(el('div', {class: 'daily-ch-sub'}, `${ch.progress || 0} / ${ch.threshold || 0} min`));
+            left.appendChild(meta);
+            row.appendChild(left);
+
+            const status = String(ch.status || '').toLowerCase();
+            if (status === 'claimed') {
+                const label = ch.rarity ? `✓ ${ch.rarity}` : '✓ Claimed';
+                row.appendChild(el('span', {class: 'daily-ch-badge claimed'}, label));
+            } else if ((ch.threshold || 0) > 0 && (ch.progress || 0) >= ch.threshold) {
+                const btn = el('button', {class: 'mine-camp-btn active'}, 'Claim');
+                btn.onclick = async () => {
+                    btn.disabled = true;
+                    btn.textContent = '...';
+                    const r = await fetch('/api/claim_challenge', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({challenge_id: ch.id}),
+                    });
+                    if (r.ok) fetchProfile(true);
+                    else { btn.disabled = false; btn.textContent = 'Claim'; }
+                };
+                row.appendChild(btn);
+            } else {
+                const pct = ch.threshold > 0 ? Math.min(100, Math.round(((ch.progress || 0) / ch.threshold) * 100)) : 0;
+                row.appendChild(el('span', {class: 'daily-ch-badge'}, `${pct}%`));
+            }
+            chWrap.appendChild(row);
+        });
+        box.appendChild(chWrap);
+    }
 }
 
 async function fetchSettings() {

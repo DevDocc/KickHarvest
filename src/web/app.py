@@ -248,10 +248,28 @@ def create_app():
         streak_raw = _fetch_kick("/api/v1/gamification/streak?window_size=7")
         s_data = streak_raw.get("data") if isinstance(streak_raw.get("data"), dict) else streak_raw
         if isinstance(s_data, dict):
-            for key in ("current_streak", "streak", "streak_count", "count"):
+            for key in ("length_days", "current_streak", "streak", "streak_count", "count"):
                 if isinstance(s_data.get(key), (int, float)):
                     streak_val = int(s_data[key])
                     break
+
+        challenges = []
+        ch_raw = _fetch_kick("/api/v1/gamification/challenges")
+        ch_list = ch_raw.get("data") if isinstance(ch_raw.get("data"), list) else []
+        for ch in ch_list:
+            if not isinstance(ch, dict):
+                continue
+            cond = ch.get("condition") if isinstance(ch.get("condition"), dict) else {}
+            winner = ch.get("winner") if isinstance(ch.get("winner"), dict) else {}
+            challenges.append({
+                "id": ch.get("id", ""),
+                "name": ch.get("name", ""),
+                "status": ch.get("status", ""),
+                "progress": cond.get("progress", 0),
+                "threshold": cond.get("threshold", 0),
+                "thumbnail_url": winner.get("thumbnail_url") or "",
+                "rarity": winner.get("rarity") or "",
+            })
 
         return jsonify({
             "username": username,
@@ -262,7 +280,25 @@ def create_app():
             "badge_url": badge_url,
             "static_badge_url": badge.get("image_url") or "",
             "streak": streak_val,
+            "challenges": challenges,
         })
+
+    @app.route("/api/claim_challenge", methods=["POST"])
+    def api_claim_challenge():
+        token = _read_session_token()
+        if not token:
+            return jsonify({"error": "No session_token found"}), 401
+        data = request.get_json(force=True)
+        cid = str(data.get("challenge_id") or "").strip()
+        if not cid:
+            return jsonify({"error": "challenge_id required"}), 400
+        try:
+            status, resp = _kick_api("POST", f"/api/v1/gamification/challenges/{cid}/claim", token, {})
+        except Exception as e:
+            return jsonify({"error": str(e)}), 502
+        if 200 <= status < 300:
+            return jsonify({"ok": True, "response": resp})
+        return jsonify({"error": "claim failed", "status": status, "response": resp}), status
 
     @app.route("/api/select", methods=["POST"])
     def api_select():
@@ -431,7 +467,7 @@ def create_app():
             return "", 403  # Only allow standard HTTPS port
 
         host = parsed.hostname
-        if host not in ("files.kick.com", "ext.kick.com", "ext.cdn.kick.com", "images.kick.com", "static.kick.com"):
+        if host not in ("files.kick.com", "ext.kick.com", "ext.cdn.kick.com", "content.kick.com", "images.kick.com", "static.kick.com"):
             return "", 403
 
         # Build path with query parameters

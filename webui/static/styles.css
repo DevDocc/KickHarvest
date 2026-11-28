@@ -1296,6 +1296,58 @@ header h1 {
     border-color: var(--accent-color);
     color: #000;
 }
+.daily-challenges-list {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.daily-ch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 5px;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+}
+.daily-ch-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.daily-ch-icon {
+    width: 24px;
+    height: 24px;
+    object-fit: contain;
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+.daily-ch-name {
+    font-size: 12px;
+    font-weight: 600;
+}
+.daily-ch-sub {
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+.daily-ch-badge {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    text-transform: capitalize;
+    flex-shrink: 0;
+}
+.daily-ch-badge.claimed {
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+}
 .drop-head-row {
     display: flex;
     align-items: center;

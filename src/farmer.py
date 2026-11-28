@@ -478,10 +478,7 @@ class Farmer:
                 extra_headers=headers,
             )
 
-            if not data:
-                return
-
-            progress_list = data if isinstance(data, list) else data.get("data", [])
+            progress_list = [] if not data else (data if isinstance(data, list) else data.get("data", []))
 
             for item in progress_list:
                 campaign_id = item.get("campaign_id") or item.get("id")
@@ -546,6 +543,51 @@ class Farmer:
 
         except Exception as e:
             logger.debug(f"Claim check error: {e}")
+
+        await self._try_claim_daily_challenges(headers)
+
+    async def _try_claim_daily_challenges(self, headers):
+        """Auto-claim completed daily Kick challenges (Daily Reward, Sunset Reward Case, etc.)."""
+        try:
+            data = await _run_sync(
+                self.client._request,
+                "https://web.kick.com/api/v1/gamification/challenges",
+                extra_headers=headers,
+            )
+            challenges = data.get("data") if isinstance(data, dict) else []
+            if not isinstance(challenges, list):
+                return
+            now = time.time()
+            for ch in challenges:
+                if not isinstance(ch, dict):
+                    continue
+                cid = str(ch.get("id") or "")
+                status = str(ch.get("status") or "").lower()
+                cond = ch.get("condition") if isinstance(ch.get("condition"), dict) else {}
+                prog = cond.get("progress", 0) or 0
+                thresh = cond.get("threshold", 0) or 0
+                if not cid or status == "claimed" or thresh <= 0 or prog < thresh:
+                    continue
+                fail_key = f"challenge:{cid}"
+                if fail_key in self._claim_failed_rewards and now - self._claim_failed_rewards[fail_key] < self._claim_fail_cooldown:
+                    continue
+                name = ch.get("name") or cid[:12]
+                state.log(f"Auto-claiming daily challenge: {name}...")
+                claim_headers = {**headers, "Content-Type": "application/json"}
+                resp = await _run_sync(
+                    _post_request,
+                    f"https://web.kick.com/api/v1/gamification/challenges/{cid}/claim",
+                    headers=claim_headers,
+                    body="{}",
+                )
+                if resp is not None:
+                    state.log(f"✓ Claimed daily challenge: {name}!")
+                    self._clear_claim_failure(fail_key)
+                else:
+                    state.log(f"✗ Daily challenge claim failed: {name}")
+                    self._save_claim_failure(fail_key)
+        except Exception as e:
+            logger.debug(f"Daily challenge check error: {e}")
 
 
 farmer = Farmer()
