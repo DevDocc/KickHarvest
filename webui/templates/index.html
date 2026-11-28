@@ -30,9 +30,6 @@
                 {% else %}
                 <span id="status-text" class="status-stopped">● Stopped</span>
                 {% endif %}
-                <span id="auto-mode-badge" class="mode-badge" title="Auto Mode">
-                    <span data-i18n="header.auto">AUTO</span>
-                </span>
                 {% if current_streamer %}
                 <span id="connection-indicator" class="connected watching">● {{ current_streamer }}</span>
                 {% elif farmer_running %}
