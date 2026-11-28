@@ -190,7 +190,7 @@ const i18n = {
     }
 };
 
-const state = { lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], target_games_raw: '', target_campaign_id: '', profile: null, lastLogCount: 0 };
+const state = { lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], target_games_raw: '', target_campaign_id: '', profile: null, lastLogCount: 0, lastFilterKey: '', lastChannelsKey: '', lastCampaignsKey: '', lastProfileKey: '' };
 const t = (key, r = {}) => { let s = i18n[state.lang]?.[key] || i18n.en[key] || key; Object.entries(r).forEach(([k,v]) => s = s.replaceAll(`{${k}}`, v)); return s; };
 
 function applyI18n() {
@@ -319,22 +319,30 @@ async function fetchStatus() {
     } catch (e) { console.warn('fetchStatus:', e); }
 }
 
-async function fetchCampaigns() {
+async function fetchCampaigns(force = false) {
     try {
         const r = await fetch('/api/campaigns'); if (!r.ok) return;
         const d = await r.json();
+        const key = JSON.stringify(d.campaigns || []);
+        if (!force && key === state.lastCampaignsKey) return;
+        state.lastCampaignsKey = key;
         state.campaigns = {};
         (d.campaigns || []).forEach(c => { state.campaigns[c.id] = c; });
         renderInventory();
         renderProgress();
+        renderTargetFilter();
     } catch (e) { console.warn('fetchCampaigns:', e); }
 }
 
-async function fetchProfile() {
+async function fetchProfile(force = false) {
     try {
         const r = await fetch('/api/profile');
         if (!r.ok) return;
-        state.profile = await r.json();
+        const p = await r.json();
+        const key = JSON.stringify(p);
+        if (!force && key === state.lastProfileKey) return;
+        state.lastProfileKey = key;
+        state.profile = p;
         renderProfile();
     } catch (e) { console.warn('fetchProfile:', e); }
 }
@@ -342,9 +350,13 @@ async function fetchProfile() {
 function renderTargetFilter() {
     const pill = document.getElementById('target-games-pill');
     if (!pill) return;
+    const locked = state.target_campaign_id ? state.campaigns[state.target_campaign_id] : null;
+    const key = `${state.lang}|${state.target_campaign_id}|${locked?.name || ''}|${(state.target_games || []).join(',')}`;
+    if (key === state.lastFilterKey) return;
+    state.lastFilterKey = key;
+
     pill.innerHTML = '';
     if (state.target_campaign_id) {
-        const locked = state.campaigns[state.target_campaign_id];
         pill.style.display = 'inline-flex';
         pill.appendChild(el('span', {}, '🎯 Locked: ' + (locked ? locked.name : state.target_campaign_id)));
         const clr = el('button', {class: 'pill-clear-btn', title: 'Clear campaign lock'}, '×');
@@ -371,7 +383,7 @@ async function selectCampaignToMine(campaignId) {
             state.target_campaign_id = campaignId || '';
             renderTargetFilter();
             renderInventory();
-            setTimeout(() => { fetchStatus(); fetchCampaigns(); }, 800);
+            setTimeout(() => { fetchStatus(); fetchCampaigns(true); }, 800);
         }
     } catch (e) { console.warn('selectCampaignToMine:', e); }
 }
@@ -481,9 +493,13 @@ async function saveSettings(partial) {
 // ==================== Render: Channels ====================
 function renderChannels(priorities) {
     const container = document.getElementById('channels-list');
+    const activeStreamer = state.farmer?.current_streamer || '';
+    const activeCampaign = state.farmer?.campaign || '';
+    const key = `${state.lang}|${activeStreamer}|${activeCampaign}|${(priorities || []).join(',')}`;
+    if (key === state.lastChannelsKey) return;
+    state.lastChannelsKey = key;
+
     container.innerHTML = '';
-    const activeStreamer = state.farmer?.current_streamer;
-    const activeCampaign = state.farmer?.campaign;
 
     if (activeStreamer) {
         const liveDiv = el('div', {class:'channel-item watching online'});
@@ -544,7 +560,8 @@ function translateLog(line) {
 
 function renderLogs(logs) {
     const c = document.getElementById('console-output');
-    if (logs.length !== state.lastLogCount) {
+    const key = logs.join('\n');
+    if (key !== state.lastLogKey) {
         c.innerHTML = '';
         logs.forEach(line => {
             const d = document.createElement('div');
@@ -552,7 +569,7 @@ function renderLogs(logs) {
             c.appendChild(d);
         });
         c.scrollTop = c.scrollHeight;
-        state.lastLogCount = logs.length;
+        state.lastLogKey = key;
     }
 }
 
@@ -886,7 +903,7 @@ document.addEventListener('DOMContentLoaded', () => {
             await saveSettings({target_games: state.target_games_raw, target_campaign_id: ''});
             tgSaveBtn.textContent = t('set.actions.saved');
             setTimeout(() => { tgSaveBtn.textContent = t('set.actions.save'); }, 2000);
-            setTimeout(() => { fetchStatus(); fetchCampaigns(); }, 800);
+            setTimeout(() => { fetchStatus(); fetchCampaigns(true); }, 800);
         });
     }
 
@@ -947,12 +964,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Refresh button
-    document.getElementById('btn-refresh-campaigns')?.addEventListener('click', () => { fetchCampaigns(); fetchProfile(); });
+    document.getElementById('btn-refresh-campaigns')?.addEventListener('click', () => { fetchCampaigns(true); fetchProfile(true); });
 
     // Start/Stop
     document.getElementById('start-btn')?.addEventListener('click', () => fetch('/api/start', {method:'POST'}).then(fetchStatus));
     document.getElementById('stop-btn')?.addEventListener('click', () => fetch('/api/stop_farmer', {method:'POST'}).then(fetchStatus));
-    document.getElementById('reload-btn')?.addEventListener('click', () => { fetchStatus(); fetchCampaigns(); fetchProfile(); });
+    document.getElementById('reload-btn')?.addEventListener('click', () => { fetchStatus(); fetchCampaigns(true); fetchProfile(true); });
 
     // Inventory filters
     ['filter-active','filter-upcoming','filter-expired','filter-finished'].forEach(id => {
