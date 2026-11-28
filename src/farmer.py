@@ -59,16 +59,14 @@ def _get_progress(cookies, client):
             rewards_done = {}
             for r in item.get("rewards", []):
                 rid = r.get("reward_id") or r.get("id", "")
-                claimed = r.get("claimed", False)
+                claimed = bool(r.get("claimed", False))
                 required = r.get("required_units", 0)
-                # Use per-reward progress if available, otherwise fall back to campaign-level
                 r_progress = r.get("progress", 0)
-                complete = claimed or (required > 0 and r_progress >= required)
                 rewards_done[rid] = {
                     "claimed": claimed,
                     "required": required,
                     "progress": r_progress,
-                    "complete": complete,
+                    "complete": claimed,
                 }
             result[cid] = {
                 "progress_units": progress_units,
@@ -79,6 +77,20 @@ def _get_progress(cookies, client):
     except Exception as e:
         logger.debug(f"Progress fetch error: {e}")
         return {}
+
+
+def _is_reward_ready(reward, campaign_progress):
+    """Return True if a reward reached 100% (Kick returns progress as 0..1 ratio alongside minute progress_units)."""
+    required = int(reward.get("required_units") or 0)
+    if required <= 0:
+        return False
+    if int(campaign_progress or 0) >= required:
+        return True
+    r_prog = reward.get("progress")
+    if r_prog is None:
+        return False
+    val = float(r_prog)
+    return val >= 1.0 if val <= 1.0 else val >= required
 
 
 def _is_reward_done(reward, campaign_id, progress_data):
@@ -152,20 +164,43 @@ def _classify_campaigns(campaigns, progress_data=None):
     return specific, general
 
 
-def _post_request(url, headers, body, timeout=10):
-    """Make a POST request using http.client."""
+def _post_request(url, headers, body, timeout=10, client=None):
+    """Make a POST request (using tls_client session when available, else http.client)."""
+    if client is not None and getattr(client, "session", None) is not None:
+        try:
+            req_headers = dict(headers)
+            if getattr(client, "cookie_header", None) and "kick.com" in url:
+                req_headers["Cookie"] = client.cookie_header
+            resp = client.session.post(url, headers=req_headers, data=body, timeout_seconds=timeout)
+            if 200 <= resp.status_code < 300:
+                if resp.text and resp.text.strip():
+                    try:
+                        return resp.json()
+                    except Exception:
+                        return {"ok": True}
+                return {"ok": True}
+            logger.warning(f"POST {url} returned {resp.status_code}: {resp.text[:200]}")
+            return None
+        except Exception as e:
+            logger.warning(f"tls_client POST failed, falling back: {e}")
+
     from urllib.parse import urlparse
     parsed = urlparse(url)
     path = parsed.path + ("?" + parsed.query if parsed.query else "")
-    
+
     conn = None
     try:
         conn = http.client.HTTPSConnection(parsed.hostname, context=_ssl_ctx, timeout=timeout)
         conn.request("POST", path, body=body, headers=headers)
         resp = conn.getresponse()
         resp_body = resp.read()
-        if resp.status == 200:
-            return json.loads(resp_body)
+        if 200 <= resp.status < 300:
+            if resp_body and resp_body.strip():
+                try:
+                    return json.loads(resp_body)
+                except Exception:
+                    return {"ok": True}
+            return {"ok": True}
         else:
             logger.warning(f"POST {url} returned {resp.status}: {resp_body[:200]}")
             return None
@@ -535,15 +570,7 @@ class Farmer:
                     reward_id = r.get("reward_id") or r.get("id")
                     claimed = r.get("claimed", False)
 
-                    # Use per-reward progress (preferred) or campaign-level progress_units as fallback
-                    required = r.get('required_units', 0)
-                    r_progress = r.get("progress")
-                    # Only fallback to campaign progress if per-reward progress is not available
-                    if r_progress is None:
-                        r_progress = campaign_progress
-                    else:
-                        r_progress = int(r_progress)
-                    if required > 0 and r_progress >= required and not claimed and reward_id and campaign_id:
+                    if not claimed and reward_id and campaign_id and _is_reward_ready(r, campaign_progress):
                         # Check cooldown after failure
                         now = time.time()
                         if reward_id in self._claim_failed_rewards:
@@ -567,17 +594,13 @@ class Farmer:
                                 "https://web.kick.com/api/v1/drops/claim",
                                 headers=claim_headers,
                                 body=claim_body,
+                                client=self.client,
                             )
-                            if claim_data:
+                            if claim_data is not None:
+                                r["claimed"] = True
                                 state.log(f"✓ Claimed reward successfully!")
                                 self._clear_claim_failure(reward_id)
-                                # 领取成功后，检查是否所有奖励都已完成
-                                # 如果是，停止当前直播，切换到下一个活动
-                                all_claimed = all(
-                                    r.get("claimed", False) or 
-                                    (r.get("required_units", 0) > 0 and (r.get("progress", 0) or campaign_progress) >= r.get("required_units", 0))
-                                    for r in item.get("rewards", [])
-                                )
+                                all_claimed = all(rw.get("claimed", False) for rw in item.get("rewards", []))
                                 if all_claimed:
                                     state.log("All rewards claimed for this campaign! Switching to next...")
                                     state.request_switch()
@@ -626,6 +649,7 @@ class Farmer:
                     f"https://web.kick.com/api/v1/gamification/challenges/{cid}/claim",
                     headers=claim_headers,
                     body="{}",
+                    client=self.client,
                 )
                 if resp is not None:
                     state.log(f"✓ Claimed daily challenge: {name}!")
