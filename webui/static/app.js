@@ -6,6 +6,7 @@ const i18n = {
     zh: {
         'header.initializing': '初始化中...',
         'header.running': '● 运行中',
+        'header.waiting': '⏳ 等待中',
         'header.stopped': '● 已停止',
         'header.auto': '🤖 自动',
         'header.manual': '手动',
@@ -106,6 +107,7 @@ const i18n = {
     en: {
         'header.initializing': 'Initializing...',
         'header.running': '● Running',
+        'header.waiting': '⏳ Waiting',
         'header.stopped': '● Stopped',
         'header.auto': '🤖 AUTO',
         'header.manual': 'Manual',
@@ -318,7 +320,7 @@ async function fetchStatus() {
             connEl.textContent = '● ' + streamer;
             connEl.className = 'connected watching';
         } else if (running && action === 'Waiting') {
-            connEl.textContent = '\u23f3 \u7b49\u5f85\u4e2d';
+            connEl.textContent = t('header.waiting');
             connEl.className = 'waiting';
         } else if (running) {
             connEl.textContent = t('header.connected');
@@ -1067,7 +1069,7 @@ document.addEventListener('DOMContentLoaded', () => {
         proxyTestBtn.addEventListener('click', async () => {
             const proxyUrl = proxyInput.value.trim();
             if (!proxyUrl) {
-                proxyTestResult.textContent = '请输入代理地址';
+                proxyTestResult.textContent = state.lang === 'zh' ? '请输入代理地址' : 'Please enter a proxy address';
                 proxyTestResult.style.display = 'block';
                 proxyTestResult.className = 'verify-result error';
                 return;
