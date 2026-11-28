@@ -16,7 +16,14 @@ const i18n = {
         'main.cookies.valid': '✓ Cookies 有效',
         'main.cookies.invalid': '✗ 未找到 Cookies',
         'main.cookies.refresh': '刷新活动',
+        'main.profile.level': '等级 {level}',
+        'main.profile.xp': '{current} / {total} XP ({pct}% 升级)',
+        'main.profile.total_xp': '总 XP: {total}',
+        'main.profile.streak': '连签: {days} 天',
+        'main.profile.filter': '🎯 目标游戏: {games}',
         'main.progress.title': '当前进度',
+        'main.progress.active_campaigns': '进行中活动',
+        'main.progress.next_reward': '下一个奖励: {name}',
         'main.progress.no_drop': '暂无活跃的 Drop',
         'main.progress.manual_mode': '手动模式: 挖掘',
         'main.progress.return_auto': '返回自动模式',
@@ -104,7 +111,14 @@ const i18n = {
         'main.cookies.valid': '✓ Cookies Valid',
         'main.cookies.invalid': '✗ No Cookies',
         'main.cookies.refresh': 'Refresh Campaigns',
+        'main.profile.level': 'Level {level}',
+        'main.profile.xp': '{current} / {total} XP ({pct}% to next level)',
+        'main.profile.total_xp': '{total} total XP',
+        'main.profile.streak': 'Streak: {days}d',
+        'main.profile.filter': '🎯 Target filter: {games}',
         'main.progress.title': 'Campaign Progress',
+        'main.progress.active_campaigns': 'Active Campaigns',
+        'main.progress.next_reward': 'Next reward: {name}',
         'main.progress.no_drop': 'No active drop',
         'main.progress.manual_mode': 'Manual mode: Mining',
         'main.progress.return_auto': 'Return to Auto Mode',
@@ -167,7 +181,7 @@ const i18n = {
     }
 };
 
-const state = { lang: 'zh', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, lastLogCount: 0 };
+const state = { lang: 'zh', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], profile: null, lastLogCount: 0 };
 const t = (key, r = {}) => { let s = i18n[state.lang]?.[key] || i18n.en[key] || key; Object.entries(r).forEach(([k,v]) => s = s.replaceAll(`{${k}}`, v)); return s; };
 
 function applyI18n() {
@@ -256,6 +270,8 @@ async function fetchStatus() {
         const r = await fetch('/api/status'); if (!r.ok) return;
         const d = await r.json();
         state.farmer = d.farmer;  // 保存 farmer 状态
+        state.target_games = d.target_games || [];
+        renderTargetFilter();
         const running = d.farmer?.status === 'RUNNING';
         document.getElementById('status-text').textContent = running ? t('header.running') : t('header.stopped');
         document.getElementById('status-text').className = running ? 'status-running' : 'status-stopped';
@@ -300,6 +316,75 @@ async function fetchCampaigns() {
         renderInventory();
         renderProgress();
     } catch (e) { console.warn('fetchCampaigns:', e); }
+}
+
+async function fetchProfile() {
+    try {
+        const r = await fetch('/api/profile');
+        if (!r.ok) return;
+        state.profile = await r.json();
+        renderProfile();
+    } catch (e) { console.warn('fetchProfile:', e); }
+}
+
+function renderTargetFilter() {
+    const pill = document.getElementById('target-games-pill');
+    if (!pill) return;
+    if (!state.target_games || !state.target_games.length) {
+        pill.style.display = 'none';
+        return;
+    }
+    pill.style.display = 'inline-flex';
+    pill.textContent = t('main.profile.filter', {games: state.target_games.join(', ')});
+}
+
+function renderProfile() {
+    const box = document.getElementById('profile-card');
+    if (!box) return;
+    const p = state.profile;
+    if (!p || p.level == null) {
+        box.style.display = 'none';
+        return;
+    }
+    box.style.display = 'block';
+    box.innerHTML = '';
+
+    const top = el('div', {class: 'profile-top'});
+    if (p.badge_url) {
+        const badgeImg = makeImg(p.badge_url, 'Level ' + p.level, 'profile-badge-img');
+        top.appendChild(badgeImg);
+    }
+    const info = el('div', {class: 'profile-meta'});
+    const titleRow = el('div', {class: 'profile-title-row'});
+    titleRow.appendChild(el('strong', {}, t('main.profile.level', {level: p.level})));
+    if (p.username) {
+        titleRow.appendChild(el('span', {class: 'profile-username'}, p.username));
+    }
+    if (p.streak != null) {
+        titleRow.appendChild(el('span', {class: 'profile-streak'}, '🔥 ' + t('main.profile.streak', {days: p.streak})));
+    }
+    info.appendChild(titleRow);
+
+    const progXp = Number(p.progress_xp || 0);
+    const toNext = Number(p.xp_to_next_level || 0);
+    const levelTotal = progXp + toNext;
+    const pct = levelTotal > 0 ? ((progXp / levelTotal) * 100) : 0;
+
+    info.appendChild(el('div', {class: 'profile-xp-text'}, t('main.profile.xp', {
+        current: progXp.toLocaleString(),
+        total: levelTotal.toLocaleString(),
+        pct: pct.toFixed(1),
+    })));
+    top.appendChild(info);
+    box.appendChild(top);
+
+    const bar = el('div', {class: 'xp-bar'});
+    bar.appendChild(el('div', {class: 'xp-fill', style: `width:${Math.min(100, pct)}%`}));
+    box.appendChild(bar);
+
+    if (p.total_xp != null) {
+        box.appendChild(el('div', {class: 'profile-total-xp'}, t('main.profile.total_xp', {total: Number(p.total_xp).toLocaleString()})));
+    }
 }
 
 async function fetchSettings() {
@@ -355,8 +440,27 @@ async function saveSettings(partial) {
 function renderChannels(priorities) {
     const container = document.getElementById('channels-list');
     container.innerHTML = '';
-    if (!priorities.length) { container.appendChild(el('p', {class:'empty-message'}, t('main.channels.no_channels'))); return; }
+    const activeStreamer = state.farmer?.current_streamer;
+    const activeCampaign = state.farmer?.campaign;
+
+    if (activeStreamer) {
+        const liveDiv = el('div', {class:'channel-item watching online'});
+        const row = el('div', {class:'channel-live-row'});
+        row.appendChild(el('span', {class:'channel-name'}, '● ' + activeStreamer));
+        row.appendChild(el('span', {class:'channel-live-badge'}, t('main.channels.watching')));
+        liveDiv.appendChild(row);
+        if (activeCampaign) {
+            liveDiv.appendChild(el('div', {class:'channel-campaign-sub'}, activeCampaign));
+        }
+        container.appendChild(liveDiv);
+    }
+
+    if (!priorities.length && !activeStreamer) {
+        container.appendChild(el('p', {class:'empty-message'}, t('main.channels.no_channels')));
+        return;
+    }
     priorities.forEach(name => {
+        if (name === activeStreamer) return;
         const div = el('div', {class:'channel-item'});
         div.appendChild(el('div', {class:'channel-name'}, name));
         container.appendChild(div);
@@ -424,37 +528,101 @@ function renderProgress() {
     }
     const noDrop = document.getElementById('no-drop-message');
     const dropInfo = document.getElementById('drop-info');
-    if (!active) { noDrop.style.display = 'block'; dropInfo.style.display = 'none'; return; }
+    if (!active) {
+        noDrop.style.display = 'block';
+        dropInfo.style.display = 'none';
+        renderHomeCampaigns(null);
+        return;
+    }
 
     noDrop.style.display = 'none'; dropInfo.style.display = 'block';
     document.getElementById('drop-name').textContent = active.name;
     document.getElementById('drop-game').textContent = active.category?.name || '';
 
+    const catThumb = document.getElementById('drop-cat-thumb');
+    if (catThumb) {
+        if (active.category?.image_url) {
+            catThumb.src = imgUrl(active.category.image_url);
+            catThumb.style.display = 'block';
+            catThumb.onerror = () => { catThumb.style.display = 'none'; };
+        } else {
+            catThumb.style.display = 'none';
+        }
+    }
+
     // Check if all rewards are complete using campaign-level progress_units
     const rewards = active.rewards || [];
     const campaignUnits = active.progress_units || 0;
     const allDone = rewards.length > 0 && rewards.every(r => r.claimed || (r.required_units > 0 && campaignUnits >= r.required_units));
-    
+    const nextRow = document.getElementById('next-reward-row');
+
     if (allDone) {
-        // All rewards completed - show "no active drop" like reference
         noDrop.style.display = 'block';
         dropInfo.style.display = 'none';
-        return;
     } else {
-        // Find next unclaimed reward
         const nextReward = rewards.find(r => !r.claimed && r.required_units > 0 && campaignUnits < r.required_units);
         if (nextReward) {
             const pct = Math.min(100, Math.round((campaignUnits / nextReward.required_units) * 100));
             document.getElementById('progress-fill').style.width = pct + '%';
             document.getElementById('progress-fill').textContent = pct + '%';
             document.getElementById('progress-text').textContent = t('main.progress.minutes', {current: campaignUnits, required: nextReward.required_units});
+            if (nextRow) {
+                nextRow.innerHTML = '';
+                nextRow.style.display = 'flex';
+                if (nextReward.image_url) {
+                    nextRow.appendChild(makeImg(nextReward.image_url, nextReward.name, 'reward-badge-thumb'));
+                }
+                nextRow.appendChild(el('span', {}, t('main.progress.next_reward', {name: nextReward.name || 'Reward'})));
+            }
         } else if (rewards.length > 0) {
-            // All done but claimed is false (claim pending) - show no active drop
             noDrop.style.display = 'block';
             dropInfo.style.display = 'none';
-            return;
         }
     }
+    renderHomeCampaigns(active?.id);
+}
+
+function renderHomeCampaigns(activeId) {
+    const list = document.getElementById('home-campaigns-list');
+    if (!list) return;
+    list.innerHTML = '';
+    const targets = state.target_games || [];
+    const activeCamps = Object.values(state.campaigns).filter(c => {
+        if (c.status !== 'active') return false;
+        if (!targets.length) return true;
+        const catName = (c.category?.name || '').toLowerCase();
+        return targets.some(tg => catName.includes(tg));
+    });
+    if (!activeCamps.length) return;
+
+    list.appendChild(el('div', {class: 'home-campaigns-title'}, t('main.progress.active_campaigns')));
+    activeCamps.forEach(c => {
+        const item = el('div', {class: 'home-camp-item' + (c.id === activeId ? ' is-current' : '')});
+        const left = el('div', {class: 'home-camp-left'});
+        if (c.category?.image_url) {
+            left.appendChild(makeImg(c.category.image_url, c.name, 'home-camp-cat-img'));
+        }
+        const meta = el('div', {class: 'home-camp-meta'});
+        meta.appendChild(el('div', {class: 'home-camp-name'}, c.name));
+        const units = c.progress_units || 0;
+        const maxReq = Math.max(0, ...(c.rewards || []).map(r => r.required_units || 0));
+        meta.appendChild(el('div', {class: 'home-camp-sub'}, `${c.category?.name || ''} • ${units} / ${maxReq} min`));
+        left.appendChild(meta);
+        item.appendChild(left);
+
+        const badges = el('div', {class: 'home-camp-badges'});
+        (c.rewards || []).forEach(r => {
+            const done = r.claimed || (r.required_units > 0 && units >= r.required_units);
+            const wrap = el('div', {class: 'home-badge-chip' + (done ? ' done' : ''), title: `${r.name} (${r.required_units} min)`});
+            if (r.image_url) {
+                wrap.appendChild(makeImg(r.image_url, r.name, 'home-badge-icon'));
+            }
+            wrap.appendChild(el('span', {}, r.name));
+            badges.appendChild(wrap);
+        });
+        item.appendChild(badges);
+        list.appendChild(item);
+    });
 }
 
 // ==================== Render: Inventory ====================
@@ -713,12 +881,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Refresh button
-    document.getElementById('btn-refresh-campaigns')?.addEventListener('click', fetchCampaigns);
+    document.getElementById('btn-refresh-campaigns')?.addEventListener('click', () => { fetchCampaigns(); fetchProfile(); });
 
     // Start/Stop
     document.getElementById('start-btn')?.addEventListener('click', () => fetch('/api/start', {method:'POST'}).then(fetchStatus));
     document.getElementById('stop-btn')?.addEventListener('click', () => fetch('/api/stop_farmer', {method:'POST'}).then(fetchStatus));
-    document.getElementById('reload-btn')?.addEventListener('click', () => { fetchStatus(); fetchCampaigns(); });
+    document.getElementById('reload-btn')?.addEventListener('click', () => { fetchStatus(); fetchCampaigns(); fetchProfile(); });
 
     // Inventory filters
     ['filter-active','filter-upcoming','filter-expired','filter-finished'].forEach(id => {
@@ -741,8 +909,10 @@ document.addEventListener('DOMContentLoaded', () => {
     fetchSettings();
     fetchStatus();
     fetchCampaigns();
+    fetchProfile();
 
     // Polling
     setInterval(fetchStatus, 5000);
     setInterval(fetchCampaigns, 30000);
+    setInterval(fetchProfile, 60000);
 });

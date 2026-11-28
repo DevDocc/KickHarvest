@@ -190,6 +190,7 @@ def create_app():
             status = "STOPPED"
         return jsonify({
             "authenticated": _cookies_exist(),
+            "target_games": config.get_target_games(),
             "streamers": state.get_priorities(),
             "farmer": {
                 "status": status,
@@ -200,6 +201,64 @@ def create_app():
                 "campaign": state.current_campaign,
             },
             "priorities": state.get_priorities(),
+        })
+
+    @app.route("/api/profile")
+    def api_profile():
+        token = _read_session_token()
+        if not token:
+            return jsonify({"error": "No session_token found"}), 401
+
+        auth_headers = {"Authorization": f"Bearer {token}"}
+
+        def _fetch_kick(path):
+            try:
+                data = farmer.client._request(f"https://web.kick.com{path}", extra_headers=auth_headers)
+                if isinstance(data, dict):
+                    return data
+            except Exception:
+                pass
+            try:
+                st, data = _kick_api("GET", path, token)
+                if st == 200 and isinstance(data, dict):
+                    return data
+            except Exception:
+                pass
+            return {}
+
+        lvl_raw = _fetch_kick("/api/v1/gamification/user/level")
+        lvl = lvl_raw.get("data") if isinstance(lvl_raw.get("data"), dict) else lvl_raw
+        if not isinstance(lvl, dict) or lvl.get("level") is None:
+            return jsonify({"error": "Failed to fetch Kick level"}), 502
+
+        badge = lvl.get("badge") if isinstance(lvl.get("badge"), dict) else {}
+        badge_url = badge.get("animated_image_url") or badge.get("image_url") or ""
+
+        username = None
+        sess_raw = _fetch_kick("/api/v1/user/session")
+        sess = sess_raw.get("data") if isinstance(sess_raw.get("data"), dict) else sess_raw
+        if isinstance(sess, dict):
+            user_obj = sess.get("user") if isinstance(sess.get("user"), dict) else sess
+            username = user_obj.get("username") or user_obj.get("slug")
+
+        streak_val = None
+        streak_raw = _fetch_kick("/api/v1/gamification/streak?window_size=7")
+        s_data = streak_raw.get("data") if isinstance(streak_raw.get("data"), dict) else streak_raw
+        if isinstance(s_data, dict):
+            for key in ("current_streak", "streak", "streak_count", "count"):
+                if isinstance(s_data.get(key), (int, float)):
+                    streak_val = int(s_data[key])
+                    break
+
+        return jsonify({
+            "username": username,
+            "level": lvl.get("level"),
+            "progress_xp": lvl.get("progress_xp", 0),
+            "xp_to_next_level": lvl.get("xp_to_next_level", 0),
+            "total_xp": lvl.get("total_xp", 0),
+            "badge_url": badge_url,
+            "static_badge_url": badge.get("image_url") or "",
+            "streak": streak_val,
         })
 
     @app.route("/api/select", methods=["POST"])
@@ -369,7 +428,7 @@ def create_app():
             return "", 403  # Only allow standard HTTPS port
 
         host = parsed.hostname
-        if host not in ("files.kick.com", "ext.kick.com", "images.kick.com", "static.kick.com"):
+        if host not in ("files.kick.com", "ext.kick.com", "ext.cdn.kick.com", "images.kick.com", "static.kick.com"):
             return "", 403
 
         # Build path with query parameters
