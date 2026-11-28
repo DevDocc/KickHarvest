@@ -290,6 +290,12 @@ class Farmer:
                             active_with_work.append(c)
 
                     if not active_with_work:
+                        if config.get_target_campaign_id():
+                            s = config.load_runtime_settings()
+                            s["target_campaign_id"] = ""
+                            config.SETTINGS_FILE.write_text(json.dumps(s, indent=4, ensure_ascii=False))
+                            state.log("Locked campaign completed — returning to Target Games filter.")
+                            continue
                         state.log("All rewards completed! Nothing to farm.")
                         await asyncio.sleep(300)  # Check again in 5 min
                         continue
