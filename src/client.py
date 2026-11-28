@@ -153,7 +153,30 @@ class KickClient:
             logger.error(f"Failed to get channel info for {username}: {e}")
         return None
 
-    async def connect_ws(self, channel_id, token, username, livestream_id=None):
+    def is_stream_valid(self, username, expected_category_id=None):
+        """Return (True, None) if stream is live and still matches expected category/TARGET_GAMES."""
+        from src import config
+
+        data = self._request(f"https://kick.com/api/v2/channels/{username}")
+        if not isinstance(data, dict):
+            return True, None
+
+        ls = data.get("livestream")
+        if not isinstance(ls, dict) or ls.get("is_live") is False:
+            return False, "went offline"
+
+        cats = ls.get("categories") or []
+        targets = config.get_target_games()
+        if expected_category_id:
+            cat_ok = any(str(c.get("id") or "") == str(expected_category_id) for c in cats)
+            if not cat_ok and not (targets and any(config.matches_target_games(c, targets) for c in cats)):
+                return False, "changed category"
+        elif targets and not any(config.matches_target_games(c, targets) for c in cats):
+            return False, "left target game"
+
+        return True, None
+
+    async def connect_ws(self, channel_id, token, username, livestream_id=None, expected_category_id=None):
         import websockets
         from src.state import state
 
@@ -188,6 +211,7 @@ class KickClient:
 
                 counter = 0
                 last_user_event = time.time()
+                last_cat_check = time.time()
 
                 while not state.stop_signal:
                     counter += 1
@@ -222,6 +246,19 @@ class KickClient:
                         }))
                         logger.info(f"Sent user_event for {username}")
                         last_user_event = now
+
+                        if now - last_cat_check >= 120:
+                            last_cat_check = now
+                            try:
+                                loop = asyncio.get_running_loop()
+                                valid, reason = await loop.run_in_executor(
+                                    None, self.is_stream_valid, username, expected_category_id
+                                )
+                                if not valid:
+                                    state.log(f"{username} {reason}, switching streamer...")
+                                    break
+                            except Exception:
+                                pass
 
                     # 精确控制 user_event 间隔为 60 秒
                     # 计算下一次 user_event 的时间

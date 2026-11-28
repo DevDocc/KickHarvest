@@ -334,7 +334,10 @@ class Farmer:
             )
             if not data:
                 return []
-            active = [c for c in data.get("data", []) if c.get("status") == "active"]
+            active = [
+                c for c in data.get("data", [])
+                if c.get("status") == "active" and config.matches_target_games(c.get("category"))
+            ]
             if not active and data.get("data"):
                 logger.info(f"No active campaigns ({len(data['data'])} total, all expired/upcoming)")
             return active
@@ -372,7 +375,13 @@ class Farmer:
                     )
                     if data and data.get("livestream"):
                         state.log(f"Found Team streamer: {username} (live) → {entry['name']}")
-                        return {"username": username, "channel_id": data.get("id"), "campaign_name": entry["name"], "is_campaign_channel": True}
+                        return {
+                            "username": username,
+                            "channel_id": data.get("id"),
+                            "campaign_name": entry["name"],
+                            "is_campaign_channel": True,
+                            "expected_category_id": (entry["campaign"].get("category") or {}).get("id"),
+                        }
                 except Exception:
                     continue
 
@@ -386,6 +395,7 @@ class Farmer:
                 if target:
                     target["campaign_name"] = general[0]["name"]
                     target["is_campaign_channel"] = False
+                    target["expected_category_id"] = cat_id
                     return target
 
         # 5. Any campaign fallback
@@ -396,6 +406,7 @@ class Farmer:
                 if target:
                     target["campaign_name"] = "Fallback"
                     target["is_campaign_channel"] = False
+                    target["expected_category_id"] = cat_id
                     return target
         return None
 
@@ -424,7 +435,13 @@ class Farmer:
             state.set_streamer(None)
             return
 
-        await self.client.connect_ws(target["channel_id"], token, username, livestream_id)
+        await self.client.connect_ws(
+            target["channel_id"],
+            token,
+            username,
+            livestream_id,
+            expected_category_id=target.get("expected_category_id"),
+        )
         state.set_streamer(None)
 
     async def _try_claim_rewards(self, cookies):

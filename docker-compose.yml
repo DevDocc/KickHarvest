@@ -1,0 +1,15 @@
+services:
+  kick-miner:
+    build: .
+    container_name: kick-miner
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3200:3200"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - TZ=UTC
+      # Comma-separated substring filter for game name/slug (leave empty for all games)
+      - TARGET_GAMES=grand theft auto
+      # - HTTP_PROXY=http://user:pass@host:port
+      # - HTTPS_PROXY=http://user:pass@host:port

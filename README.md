@@ -1,95 +1,50 @@
 <p align="center">
-  <a href="./README.md">English</a> | <a href="./README_CN.md">中文</a>
-</p>
-
-<p align="center">
-  <h1 align="center">kick-miner-pro</h1>
-  <p align="center">Automated Kick.com Drops farming tool with TLS fingerprint bypass</p>
-</p>
-
-<p align="center">
-  <a href="https://github.com/Ab-code520/kick-miner-pro/releases"><img src="https://img.shields.io/github/v/release/Ab-code520/kick-miner-pro" alt="Release"></a>
-  <a href="https://github.com/Ab-code520/kick-miner-pro/actions"><img src="https://img.shields.io/github/actions/workflow/status/Ab-code520/kick-miner-pro/docker.yml" alt="Build"></a>
-  <a href="https://github.com/Ab-code520/kick-miner-pro/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Ab-code520/kick-miner-pro" alt="License"></a>
-  <a href="https://github.com/Ab-code520/kick-miner-pro"><img src="https://img.shields.io/github/stars/Ab-code520/kick-miner-pro?style=social" alt="Stars"></a>
+  <h1 align="center">kickdropsVPS</h1>
+  <p align="center">VPS-ready fork of <a href="https://github.com/Ab-code520/kick-miner-pro">kick-miner-pro</a> — AFK Kick.com drop miner with game filtering and automatic offline/category-switch recovery</p>
 </p>
 
 ---
 
-## Features
+## What Changed From Upstream
 
-- 🎯 **Smart Priority** — Team drops first, sorted by deadline and watch time
-- 🔄 **Auto-Claim** — Automatically claims completed rewards
-- 🔒 **TLS Fingerprint** — Bypass Cloudflare with Chrome TLS fingerprint
-- 🖥️ **Web UI** — Control panel with real-time logs
-- 🐳 **Docker Ready** — One-click deploy, supports x86/ARM
-- 📊 **Multi-Account** — Run multiple instances on different ports
-- 📦 **Auto Update** — Version check with GitHub integration
+- 🎯 **`TARGET_GAMES` filter** — restrict mining to specific games via comma-separated name/slug substrings (e.g. `TARGET_GAMES=grand theft auto`)
+- 🔁 **Auto-switch on offline / category change** — checks the active streamer every 2 minutes via Kick's channel API and switches automatically if they go offline or change game
+- 🔒 **Localhost-bound Docker Compose** — binds `127.0.0.1:3200:3200` by default so your Web UI and cookies aren't exposed publicly
 
 ---
 
-## Quick Start
+## Quick Start (VPS)
 
-### 1. Export Cookies
-
-Install [Get cookies.txt LOCALLY](https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc) extension, then:
-
-1. Login to [Kick.com](https://kick.com)
-2. Click extension icon → **Export ALL cookies**
-3. Save the `cookies.txt` file
-
-### 2. Run with Docker
+### 1. Clone & Start
 
 ```bash
-docker run -d \
-  --name kick-miner \
-  --restart unless-stopped \
-  -p 3200:3200 \
-  -v ./data:/app/data \
-  ghcr.io/ab-code520/kick-miner-pro:latest
+git clone https://github.com/DevDocc/kickdropsVPS.git
+cd kickdropsVPS
+mkdir -p data
+docker compose up -d --build
 ```
 
-### 3. Import Cookies
+Edit `TARGET_GAMES` in `docker-compose.yml` before starting (or remove it / leave blank to farm all active Kick campaigns).
 
-Open `http://your-server:3200` and paste your cookies, or:
+### 2. Access the Web UI (SSH Tunnel)
+
+From your local PC:
 
 ```bash
-cp cookies.txt ./data/cookies.txt
+ssh -L 3200:127.0.0.1:3200 user@your-vps-ip
 ```
 
----
+Then open `http://localhost:3200`.
 
-## Docker Compose
+### 3. Add Your Kick Cookies
 
-```yaml
-version: "3.8"
-services:
-  kick-miner:
-    image: ghcr.io/ab-code520/kick-miner-pro:latest
-    container_name: kick-miner
-    restart: unless-stopped
-    ports:
-      - "3200:3200"
-    volumes:
-      - ./data:/app/data
-    environment:
-      - TZ=Asia/Shanghai
-```
-
----
-
-## Multi-Account
-
-```bash
-# User 1 - Port 3200
-docker run -d --name user1 -p 3200:3200 -v ./data1:/app/data ghcr.io/ab-code520/kick-miner-pro:latest
-
-# User 2 - Port 3201
-docker run -d --name user2 -p 3201:3200 -v ./data2:/app/data ghcr.io/ab-code520/kick-miner-pro:latest
-
-# User 3 - Port 3202
-docker run -d --name user3 -p 3202:3200 -v ./data3:/app/data ghcr.io/ab-code520/kick-miner-pro:latest
-```
+1. Install **Get cookies.txt LOCALLY** ([Chrome](https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc) / [Firefox](https://addons.mozilla.org/en-US/firefox/addon/get-cookies-txt-locally/)).
+2. Log in to [Kick.com](https://kick.com) and export cookies in Netscape `cookies.txt` format.
+3. Upload to `./data/cookies.txt` on the VPS:
+   ```bash
+   scp cookies.txt user@your-vps-ip:~/kickdropsVPS/data/cookies.txt
+   ```
+4. Click **Settings → Reload → Start Mining** in the Web UI.
 
 ---
 
@@ -100,24 +55,9 @@ docker run -d --name user3 -p 3202:3200 -v ./data3:/app/data ghcr.io/ab-code520/
 | `PORT` | Web UI port | `3200` |
 | `KICK_DATA_DIR` | Data directory | `/app/data` |
 | `TZ` | Timezone | `UTC` |
-| `HTTP_PROXY` | HTTP proxy (for China) | - |
-| `HTTPS_PROXY` | HTTPS proxy (for China) | - |
-
----
-
-## How It Works
-
-```
-1. Load cookies → Authenticate with Kick.com
-2. Fetch campaigns → Get available drops
-3. Smart sort → Priority by deadline & watch time
-4. Connect WebSocket → Watch stream with TLS fingerprint
-5. Send user_event → Report progress every 60s
-6. Auto-claim → Claim rewards when complete
-7. Switch → Move to next drop
-```
-
----
+| `TARGET_GAMES` | Comma-separated game name/slug filter (blank = all) | - |
+| `HTTP_PROXY` | HTTP proxy (optional) | - |
+| `HTTPS_PROXY` | HTTPS proxy (optional) | - |
 
 ## Project Structure
 
