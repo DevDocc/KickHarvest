@@ -3,6 +3,10 @@
   <p align="center">VPS-ready fork of <a href="https://github.com/Ab-code520/kick-miner-pro">kick-miner-pro</a> — AFK Kick.com drop &amp; XP farmer with game filtering, campaign queue, daily rewards, and stall protection</p>
 </p>
 
+<p align="center">
+  <img src="assets/preview.png" alt="KickHarvest Web UI" width="800">
+</p>
+
 ---
 
 ## What Changed From Upstream
