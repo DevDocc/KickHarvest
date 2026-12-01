@@ -52,7 +52,7 @@ def _kick_api(method, path, token, body=None):
         headers = {
             "Authorization": f"Bearer {token}",
             "Accept": "application/json",
-            "User-Agent": "KickDropMiner/1.0",
+            "User-Agent": "KickHarvest/1.0",
         }
         if body:
             headers["Content-Type"] = "application/json"
@@ -85,11 +85,25 @@ def load_settings():
     return s
 
 
+def _atomic_write_text(path, content, mode=None):
+    """Write text atomically via temp file + os.replace."""
+    target = str(path)
+    parent = os.path.dirname(os.path.abspath(target))
+    os.makedirs(parent, exist_ok=True)
+    tmp_path = f"{target}.{os.getpid()}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        f.write(content)
+    if mode is not None:
+        try:
+            os.chmod(tmp_path, mode)
+        except OSError:
+            pass
+    os.replace(tmp_path, target)
+
+
 def save_settings(settings):
     try:
-        os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
-        with open(SETTINGS_FILE, "w") as f:
-            json.dump(settings, f, indent=4, ensure_ascii=False)
+        _atomic_write_text(SETTINGS_FILE, json.dumps(settings, indent=4, ensure_ascii=False))
     except Exception as e:
         logging.error(f"Failed to save settings: {e}")
         raise
@@ -624,27 +638,27 @@ def create_app():
         proxy_url = data.get("proxy", "").strip()
 
         if not proxy_url:
-            return jsonify({"ok": False, "error": "代理地址为空"})
+            return jsonify({"ok": False, "error_code": "unknown", "detail": "Empty proxy URL"})
 
         # Validate proxy URL format
         try:
             parsed = urlparse(proxy_url)
             if parsed.scheme not in ('http', 'https'):
-                return jsonify({"ok": False, "error": "只支持 http:// 或 https:// 协议"})
+                return jsonify({"ok": False, "error_code": "unknown", "detail": "Only http:// or https:// is supported"})
             if not parsed.hostname:
-                return jsonify({"ok": False, "error": "无效的代理地址格式"})
+                return jsonify({"ok": False, "error_code": "unknown", "detail": "Invalid proxy URL format"})
 
             # Block internal/private IPs to prevent SSRF
             try:
                 ip = ipaddress.ip_address(parsed.hostname)
                 if ip.is_private or ip.is_loopback or ip.is_link_local:
-                    return jsonify({"ok": False, "error": "不允许使用内网地址作为代理"})
+                    return jsonify({"ok": False, "error_code": "unknown", "detail": "Private/loopback proxy addresses are not allowed"})
             except ValueError:
                 # Not an IP address, check for localhost
                 if parsed.hostname in ('localhost', '127.0.0.1', '::1'):
-                    return jsonify({"ok": False, "error": "不允许使用本地地址作为代理"})
+                    return jsonify({"ok": False, "error_code": "unknown", "detail": "Localhost proxy addresses are not allowed"})
         except Exception:
-            return jsonify({"ok": False, "error": "无效的代理地址"})
+            return jsonify({"ok": False, "error_code": "unknown", "detail": "Invalid proxy URL"})
 
         try:
             # Create a proxy handler
@@ -657,7 +671,7 @@ def create_app():
             # Test request to a lightweight endpoint
             test_url = "https://httpbin.org/ip"
             req = urllib.request.Request(test_url, headers={
-                'User-Agent': 'KickMiner/1.0',
+                'User-Agent': 'KickHarvest/1.0',
             })
 
             # Set timeout to 10 seconds
@@ -721,13 +735,15 @@ def create_app():
         if not ok:
             return jsonify({"ok": False, "error_code": error_code}), 400
 
-        config.DATA_DIR.mkdir(parents=True, exist_ok=True)
         txt_path = config.DATA_DIR / "cookies.txt"
-        txt_path.write_text(content.strip() + "\n", encoding="utf-8")
-        try:
-            os.chmod(txt_path, 0o600)
-        except OSError:
-            pass
+        _atomic_write_text(txt_path, content.strip() + "\n", mode=0o600)
+        if farmer.is_running:
+            state.request_stop()
+            import time as _t
+            for _ in range(20):
+                if not farmer.is_running:
+                    break
+                _t.sleep(0.1)
         if not farmer.is_running:
             run_async(farmer.run())
         return jsonify({"ok": True})
