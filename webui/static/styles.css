@@ -1162,6 +1162,29 @@ header h1 {
 .setting-row {
     margin-top: 8px;
 }
+.cookies-textarea {
+    width: 100%;
+    margin-top: 10px;
+    padding: 8px 12px;
+    background: var(--bg-secondary, #18181b);
+    border: 1px solid var(--border-color, #2f2f35);
+    border-radius: 6px;
+    color: var(--text-primary, #efeff1);
+    font-size: 12px;
+    font-family: monospace;
+    resize: vertical;
+    box-sizing: border-box;
+}
+.cookies-textarea:focus {
+    outline: none;
+    border-color: var(--accent-color, #53fc18);
+}
+.cookies-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+}
 
 /* ==================== Proxy Test Styles ==================== */
 .verify-result {

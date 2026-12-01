@@ -112,5 +112,15 @@
   "inv.priority.general": "🌐 General",
   "inv.queue_add": "+ Cola",
   "set.actions.proxy_empty": "Introduce una dirección de proxy",
-  "set.actions.proxy_timeout": "✗ Tiempo de espera del proxy agotado (10s)"
+  "set.actions.proxy_timeout": "✗ Tiempo de espera del proxy agotado (10s)",
+  "set.cookies.title": "Cookies de Kick",
+  "set.cookies.help": "Pega el contenido de cookies.txt (Netscape) o sube un archivo (solo escritura; nunca se devuelve al navegador)",
+  "set.cookies.placeholder": "# Netscape HTTP Cookie File...",
+  "set.cookies.upload": "Subir cookies.txt",
+  "set.cookies.save": "Guardar Cookies",
+  "set.cookies.saved": "✓ Cookies guardadas de forma segura",
+  "set.cookies.err_empty": "✗ Pega o sube el contenido de cookies.txt",
+  "set.cookies.err_missing_token": "✗ No se encontró session_token válido de kick.com en cookies.txt",
+  "set.cookies.err_large": "✗ Archivo demasiado grande (máx. 512 KB)",
+  "set.cookies.err_save": "✗ Error al guardar cookies"
 }

@@ -8,29 +8,43 @@ from src import config
 logger = logging.getLogger("kick_miner.cookies")
 
 
-def _parse_netscape_cookies(path):
-    """Parse Netscape format cookies.txt and return Kick cookies as dict."""
+def parse_netscape_text(text):
+    """Parse Netscape cookies.txt content and return (cookies_dict, session_token)."""
     cookies = {}
     session_token = None
-    try:
-        for line in path.read_text().splitlines():
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            parts = line.split("\t")
-            if len(parts) >= 7:
-                domain = parts[0]
-                name = parts[5]
-                value = unquote(parts[6])
-                # Track session_token specifically
-                if name == "session_token":
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) >= 7:
+            domain = parts[0]
+            name = parts[5]
+            value = unquote(parts[6])
+            if ".kick.com" in domain or "kick.com" in domain:
+                cookies[name] = value
+                if name == "session_token" and value:
                     session_token = value
-                # Collect all kick.com cookies
-                if ".kick.com" in domain or "kick.com" in domain:
-                    cookies[name] = value
+    return cookies, session_token
+
+
+def validate_netscape_cookies(text):
+    """Validate Netscape cookies.txt text contains a Kick session_token."""
+    if not text or not text.strip():
+        return False, "empty"
+    _, session_token = parse_netscape_text(text)
+    if not session_token:
+        return False, "missing_token"
+    return True, None
+
+
+def _parse_netscape_cookies(path):
+    """Parse Netscape format cookies.txt and return Kick cookies as dict."""
+    try:
+        return parse_netscape_text(path.read_text(encoding="utf-8", errors="replace"))
     except Exception as e:
         logger.warning(f"Failed to parse cookies file {path}: {e}")
-    return cookies, session_token
+        return {}, None
 
 
 def load_session_token():

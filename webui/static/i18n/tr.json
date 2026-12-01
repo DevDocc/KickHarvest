@@ -112,5 +112,15 @@
   "inv.priority.team": "🎯 Takım",
   "inv.priority.general": "🌐 Genel",
   "inv.queue_add": "+ Sıraya Ekle",
-  "set.actions.proxy_empty": "Lütfen bir proxy adresi girin"
+  "set.actions.proxy_empty": "Lütfen bir proxy adresi girin",
+  "set.cookies.title": "Kick Cookie Ayarları",
+  "set.cookies.help": "Netscape cookies.txt içeriğini yapıştırın veya dosya yükleyin (salt yazılır; tarayıcıya asla geri gönderilmez)",
+  "set.cookies.placeholder": "# Netscape HTTP Cookie File...",
+  "set.cookies.upload": "cookies.txt Yükle",
+  "set.cookies.save": "Cookie Kaydet",
+  "set.cookies.saved": "✓ Cookie güvenli şekilde kaydedildi",
+  "set.cookies.err_empty": "✗ Lütfen cookies.txt içeriği yapıştırın veya yükleyin",
+  "set.cookies.err_missing_token": "✗ cookies.txt içinde geçerli kick.com session_token bulunamadı",
+  "set.cookies.err_large": "✗ Dosya çok büyük (maks. 512 KB)",
+  "set.cookies.err_save": "✗ Cookie kaydedilemedi"
 }

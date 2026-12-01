@@ -182,6 +182,18 @@
                 </section>
 
                 <section class="settings-section">
+                    <h2 data-i18n="set.cookies.title">Kick Cookies</h2>
+                    <p class="help-text" data-i18n="set.cookies.help">Paste Netscape cookies.txt content or upload a file (write-only; never exposed back to the browser)</p>
+                    <textarea id="cookies-textarea" class="cookies-textarea" rows="4" data-i18n-ph="set.cookies.placeholder" placeholder="# Netscape HTTP Cookie File..."></textarea>
+                    <div class="cookies-actions">
+                        <input type="file" id="cookies-file-input" accept=".txt" style="display: none;" />
+                        <button id="cookies-upload-btn" class="action-button secondary" type="button" data-i18n="set.cookies.upload">Upload cookies.txt</button>
+                        <button id="cookies-save-btn" class="action-button" type="button" data-i18n="set.cookies.save">Save Cookies</button>
+                    </div>
+                    <div id="cookies-save-result" class="verify-result" style="display: none;"></div>
+                </section>
+
+                <section class="settings-section">
                     <h2 data-i18n="set.general.target_games">Target Games Filter</h2>
                     <p class="help-text" data-i18n="set.general.target_games_help">Comma-separated game names/slugs (leave blank to farm all active campaigns)</p>
                     <div class="proxy-row">

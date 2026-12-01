@@ -903,6 +903,63 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
+    // Kick Cookies (write-only paste or file upload)
+    const cookiesTextarea = document.getElementById('cookies-textarea');
+    const cookiesFileInput = document.getElementById('cookies-file-input');
+    const cookiesUploadBtn = document.getElementById('cookies-upload-btn');
+    const cookiesSaveBtn = document.getElementById('cookies-save-btn');
+    const cookiesResult = document.getElementById('cookies-save-result');
+
+    const submitCookies = async (payload) => {
+        if (!cookiesResult) return;
+        cookiesResult.style.display = 'none';
+        try {
+            const opts = payload instanceof FormData
+                ? { method: 'POST', body: payload }
+                : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: payload }) };
+            const resp = await fetch('/api/cookies', opts);
+            const data = await resp.json();
+            cookiesResult.style.display = 'block';
+            if (data.ok) {
+                if (cookiesTextarea) cookiesTextarea.value = '';
+                cookiesResult.textContent = t('set.cookies.saved');
+                cookiesResult.className = 'verify-result success';
+                fetchStatus().then(() => fetchCampaigns(true));
+                fetchProfile(true);
+            } else {
+                const key = data.error_code === 'empty'
+                    ? 'set.cookies.err_empty'
+                    : data.error_code === 'too_large'
+                        ? 'set.cookies.err_large'
+                        : 'set.cookies.err_missing_token';
+                cookiesResult.textContent = t(key);
+                cookiesResult.className = 'verify-result error';
+            }
+        } catch (e) {
+            cookiesResult.style.display = 'block';
+            cookiesResult.textContent = t('set.cookies.err_save') + ': ' + e.message;
+            cookiesResult.className = 'verify-result error';
+        }
+    };
+
+    if (cookiesUploadBtn && cookiesFileInput) {
+        cookiesUploadBtn.addEventListener('click', () => cookiesFileInput.click());
+        cookiesFileInput.addEventListener('change', async () => {
+            const file = cookiesFileInput.files?.[0];
+            if (!file) return;
+            const fd = new FormData();
+            fd.append('file', file);
+            await submitCookies(fd);
+            cookiesFileInput.value = '';
+        });
+    }
+
+    if (cookiesSaveBtn && cookiesTextarea) {
+        cookiesSaveBtn.addEventListener('click', async () => {
+            await submitCookies(cookiesTextarea.value);
+        });
+    }
+
     // Proxy input
     const proxyInput = document.getElementById('proxy-input');
     const proxySaveBtn = document.getElementById('proxy-save-btn');

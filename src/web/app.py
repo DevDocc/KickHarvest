@@ -11,7 +11,7 @@ from flask import Flask, jsonify, request, render_template, Response
 from src.state import state
 from src.farmer import farmer, _classify_campaigns
 from src import config
-from src.cookies import get_token_string, cookies_exist
+from src.cookies import get_token_string, cookies_exist, validate_netscape_cookies
 
 SETTINGS_FILE = str(config.DATA_DIR / "settings.json")
 
@@ -683,6 +683,33 @@ def create_app():
         except Exception as e:
             return jsonify({"error": f"Failed to save language: {e}"}), 500
         return jsonify({"ok": True, "lang": lang})
+
+    @app.route("/api/cookies", methods=["POST"])
+    def api_save_cookies():
+        MAX_BYTES = 512 * 1024
+        if "file" in request.files:
+            raw = request.files["file"].read(MAX_BYTES + 1)
+            if len(raw) > MAX_BYTES:
+                return jsonify({"ok": False, "error_code": "too_large"}), 400
+            content = raw.decode("utf-8", errors="replace")
+        else:
+            data = request.get_json(silent=True) or {}
+            content = data.get("content", "")
+            if len(content.encode("utf-8")) > MAX_BYTES:
+                return jsonify({"ok": False, "error_code": "too_large"}), 400
+
+        ok, error_code = validate_netscape_cookies(content)
+        if not ok:
+            return jsonify({"ok": False, "error_code": error_code}), 400
+
+        config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+        txt_path = config.DATA_DIR / "cookies.txt"
+        txt_path.write_text(content.strip() + "\n", encoding="utf-8")
+        try:
+            os.chmod(txt_path, 0o600)
+        except OSError:
+            pass
+        return jsonify({"ok": True})
 
     return app
 

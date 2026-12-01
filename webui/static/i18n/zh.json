@@ -112,5 +112,15 @@
   "inv.priority.general": "🌐 通用",
   "inv.queue_add": "+ 队列",
   "set.actions.proxy_empty": "请输入代理地址",
-  "set.actions.proxy_timeout": "✗ 代理连接超时 (10秒)"
+  "set.actions.proxy_timeout": "✗ 代理连接超时 (10秒)",
+  "set.cookies.title": "Kick Cookies",
+  "set.cookies.help": "粘贴 Netscape cookies.txt 内容或上传文件（仅写入，绝不回传给浏览器）",
+  "set.cookies.placeholder": "# Netscape HTTP Cookie File...",
+  "set.cookies.upload": "上传 cookies.txt",
+  "set.cookies.save": "保存 Cookies",
+  "set.cookies.saved": "✓ Cookies 已安全保存",
+  "set.cookies.err_empty": "✗ 请粘贴或上传 cookies.txt 内容",
+  "set.cookies.err_missing_token": "✗ cookies.txt 中未找到有效的 kick.com session_token",
+  "set.cookies.err_large": "✗ 文件过大（最大 512 KB）",
+  "set.cookies.err_save": "✗ 保存 Cookies 失败"
 }

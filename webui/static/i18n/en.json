@@ -112,5 +112,15 @@
   "inv.priority.general": "🌐 General",
   "inv.queue_add": "+ Queue",
   "set.actions.proxy_empty": "Please enter a proxy address",
-  "set.actions.proxy_timeout": "✗ Proxy connection timed out (10s)"
+  "set.actions.proxy_timeout": "✗ Proxy connection timed out (10s)",
+  "set.cookies.title": "Kick Cookies",
+  "set.cookies.help": "Paste Netscape cookies.txt content or upload a file (write-only; never exposed back to the browser)",
+  "set.cookies.placeholder": "# Netscape HTTP Cookie File...",
+  "set.cookies.upload": "Upload cookies.txt",
+  "set.cookies.save": "Save Cookies",
+  "set.cookies.saved": "✓ Cookies saved securely",
+  "set.cookies.err_empty": "✗ Please paste or upload cookies.txt content",
+  "set.cookies.err_missing_token": "✗ No valid kick.com session_token found in cookies.txt",
+  "set.cookies.err_large": "✗ File too large (max 512 KB)",
+  "set.cookies.err_save": "✗ Failed to save cookies"
 }

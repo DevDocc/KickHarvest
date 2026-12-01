@@ -112,5 +112,15 @@
   "inv.priority.team": "🎯 فريق",
   "inv.priority.general": "🌐 عام",
   "inv.queue_add": "+ للقائمة",
-  "set.actions.proxy_empty": "يرجى إدخال عنوان بروكسي"
+  "set.actions.proxy_empty": "يرجى إدخال عنوان بروكسي",
+  "set.cookies.title": "ملف تعريف الارتباط (Cookies)",
+  "set.cookies.help": "الصق محتوى cookies.txt (تنسيق Netscape) أو ارفع ملفاً (للكتابة فقط؛ لا يُعاد عرضه للمتصفح)",
+  "set.cookies.placeholder": "# Netscape HTTP Cookie File...",
+  "set.cookies.upload": "رفع cookies.txt",
+  "set.cookies.save": "حفظ الكوكيز",
+  "set.cookies.saved": "✓ تم حفظ الكوكيز بأمان",
+  "set.cookies.err_empty": "✗ يرجى لصق أو رفع محتوى cookies.txt",
+  "set.cookies.err_missing_token": "✗ لم يتم العثور على session_token صالح لموقع kick.com",
+  "set.cookies.err_large": "✗ الملف كبير جداً (الحد الأقصى 512 كيلوبايت)",
+  "set.cookies.err_save": "✗ فشل حفظ الكوكيز"
 }
