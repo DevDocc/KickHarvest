@@ -685,7 +685,7 @@ def create_app():
         return jsonify({"ok": True, "lang": lang})
 
     @app.route("/api/cookies", methods=["POST"])
-    def api_save_cookies():
+    def api_upload_cookies():
         MAX_BYTES = 512 * 1024
         if "file" in request.files:
             raw = request.files["file"].read(MAX_BYTES + 1)
@@ -709,6 +709,8 @@ def create_app():
             os.chmod(txt_path, 0o600)
         except OSError:
             pass
+        if not farmer.is_running:
+            run_async(farmer.run())
         return jsonify({"ok": True})
 
     return app
