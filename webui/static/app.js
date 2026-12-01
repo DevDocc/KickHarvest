@@ -88,6 +88,17 @@ const i18n = {
         'help.notes.title': 'Notes',
         'help.notes.n1': 'Do not watch streams on the same account while mining',
         'help.notes.n2': 'Keep your cookies.txt and settings.json files secure',
+        'main.pill.queue': '🎯 Queue ({count}): {name} → …',
+        'main.pill.locked': '🎯 Locked: {name}',
+        'main.pill.clear_queue': 'Clear queue',
+        'main.progress.queued': '{count} queued',
+        'main.progress.move_up': 'Move up',
+        'main.progress.move_down': 'Move down',
+        'main.progress.remove_queue': 'Remove from queue',
+        'inv.priority.team': '🎯 Team',
+        'inv.priority.general': '🌐 General',
+        'inv.queue_add': '+ Queue',
+        'set.actions.proxy_empty': 'Please enter a proxy address',
     },
     es: {
         'header.initializing': 'Inicializando...',
@@ -174,6 +185,17 @@ const i18n = {
         'help.notes.title': 'Notas',
         'help.notes.n1': 'No veas directos en la misma cuenta mientras minas',
         'help.notes.n2': 'Mantén seguros tus archivos cookies.txt y settings.json',
+        'main.pill.queue': '🎯 Cola ({count}): {name} → …',
+        'main.pill.locked': '🎯 Fijado: {name}',
+        'main.pill.clear_queue': 'Vaciar cola',
+        'main.progress.queued': '{count} en cola',
+        'main.progress.move_up': 'Subir',
+        'main.progress.move_down': 'Bajar',
+        'main.progress.remove_queue': 'Quitar de la cola',
+        'inv.priority.team': '🎯 Equipo',
+        'inv.priority.general': '🌐 General',
+        'inv.queue_add': '+ Cola',
+        'set.actions.proxy_empty': 'Introduce una dirección de proxy',
     },
     ru: {
         'header.initializing': 'Инициализация...',
@@ -260,6 +282,17 @@ const i18n = {
         'help.notes.title': 'Примечания',
         'help.notes.n1': 'Не смотрите стримы на том же аккаунте во время фарма',
         'help.notes.n2': 'Храните файлы cookies.txt и settings.json в безопасности',
+        'main.pill.queue': '🎯 Очередь ({count}): {name} → …',
+        'main.pill.locked': '🎯 Закреплено: {name}',
+        'main.pill.clear_queue': 'Очистить очередь',
+        'main.progress.queued': '{count} в очереди',
+        'main.progress.move_up': 'Вверх',
+        'main.progress.move_down': 'Вниз',
+        'main.progress.remove_queue': 'Удалить из очереди',
+        'inv.priority.team': '🎯 Команда',
+        'inv.priority.general': '🌐 Общие',
+        'inv.queue_add': '+ В очередь',
+        'set.actions.proxy_empty': 'Введите адрес прокси',
     },
     pt: {
         'header.initializing': 'Inicializando...',
@@ -346,6 +379,17 @@ const i18n = {
         'help.notes.title': 'Notas',
         'help.notes.n1': 'Não assista transmissões na mesma conta enquanto minera',
         'help.notes.n2': 'Mantenha seus arquivos cookies.txt e settings.json seguros',
+        'main.pill.queue': '🎯 Fila ({count}): {name} → …',
+        'main.pill.locked': '🎯 Fixado: {name}',
+        'main.pill.clear_queue': 'Limpar fila',
+        'main.progress.queued': '{count} na fila',
+        'main.progress.move_up': 'Subir',
+        'main.progress.move_down': 'Descer',
+        'main.progress.remove_queue': 'Remover da fila',
+        'inv.priority.team': '🎯 Equipe',
+        'inv.priority.general': '🌐 Geral',
+        'inv.queue_add': '+ Fila',
+        'set.actions.proxy_empty': 'Digite um endereço de proxy',
     },
     fr: {
         'header.initializing': 'Initialisation...',
@@ -432,6 +476,17 @@ const i18n = {
         'help.notes.title': 'Notes',
         'help.notes.n1': 'Ne regardez pas de streams sur le même compte pendant le minage',
         'help.notes.n2': 'Gardez vos fichiers cookies.txt et settings.json en sécurité',
+        'main.pill.queue': '🎯 File ({count}) : {name} → …',
+        'main.pill.locked': '🎯 Verrouillé : {name}',
+        'main.pill.clear_queue': 'Vider la file',
+        'main.progress.queued': '{count} en file',
+        'main.progress.move_up': 'Monter',
+        'main.progress.move_down': 'Descendre',
+        'main.progress.remove_queue': 'Retirer de la file',
+        'inv.priority.team': '🎯 Équipe',
+        'inv.priority.general': '🌐 Général',
+        'inv.queue_add': '+ File',
+        'set.actions.proxy_empty': 'Veuillez saisir une adresse proxy',
     },
     zh: {
         'header.initializing': '初始化中...',
@@ -533,6 +588,17 @@ const i18n = {
         'help.notes.title': '注意事项',
         'help.notes.n1': '挖掘期间请勿在同一账号上观看直播',
         'help.notes.n2': '请妥善保管 cookies.txt 和 settings.json 文件',
+        'main.pill.queue': '🎯 队列 ({count}): {name} → …',
+        'main.pill.locked': '🎯 已锁定: {name}',
+        'main.pill.clear_queue': '清空队列',
+        'main.progress.queued': '{count} 个排队中',
+        'main.progress.move_up': '上移',
+        'main.progress.move_down': '下移',
+        'main.progress.remove_queue': '移出队列',
+        'inv.priority.team': '🎯 Team',
+        'inv.priority.general': '🌐 通用',
+        'inv.queue_add': '+ 队列',
+        'set.actions.proxy_empty': '请输入代理地址',
     }
 };
 
@@ -741,11 +807,12 @@ function renderTargetFilter() {
     pill.innerHTML = '';
     if (queue.length > 0) {
         pill.style.display = 'inline-flex';
+        const campName = locked ? locked.name : headId;
         const label = queue.length > 1
-            ? `🎯 Queue (${queue.length}): ${locked ? locked.name : headId} → …`
-            : `🎯 Locked: ${locked ? locked.name : headId}`;
+            ? t('main.pill.queue', {count: queue.length, name: campName})
+            : t('main.pill.locked', {name: campName});
         pill.appendChild(el('span', {}, label));
-        pill.appendChild(makeIconBtn('close', 'pill-clear-btn', 'Clear queue', () => queueAction('clear')));
+        pill.appendChild(makeIconBtn('close', 'pill-clear-btn', t('main.pill.clear_queue'), () => queueAction('clear')));
         return;
     }
     if (!state.target_games || !state.target_games.length) {
@@ -859,10 +926,10 @@ function renderProfile() {
 
             const status = String(ch.status || '').toLowerCase();
             if (status === 'claimed') {
-                const label = ch.rarity ? `✓ ${ch.rarity}` : '✓ Claimed';
+                const label = ch.rarity ? `✓ ${ch.rarity}` : `✓ ${t('inv.claimed')}`;
                 row.appendChild(el('span', {class: 'daily-ch-badge claimed'}, label));
             } else if ((ch.threshold || 0) > 0 && (ch.progress || 0) >= ch.threshold) {
-                const btn = el('button', {class: 'mine-camp-btn active'}, 'Claim');
+                const btn = el('button', {class: 'mine-camp-btn active'}, t('inv.claim'));
                 btn.onclick = async () => {
                     btn.disabled = true;
                     btn.textContent = '...';
@@ -872,7 +939,7 @@ function renderProfile() {
                         body: JSON.stringify({challenge_id: ch.id}),
                     });
                     if (r.ok) fetchProfile(true);
-                    else { btn.disabled = false; btn.textContent = 'Claim'; }
+                    else { btn.disabled = false; btn.textContent = t('inv.claim'); }
                 };
                 row.appendChild(btn);
             } else {
@@ -1119,7 +1186,7 @@ function renderHomeCampaigns(activeId) {
     if (!allToShow.length) return;
 
     const titleText = queuedCamps.length
-        ? `${t('main.progress.active_campaigns')} (${queuedCamps.length} queued)`
+        ? `${t('main.progress.active_campaigns')} (${t('main.progress.queued', {count: queuedCamps.length})})`
         : t('main.progress.active_campaigns');
     list.appendChild(el('div', {class: 'home-campaigns-title'}, titleText));
 
@@ -1142,9 +1209,9 @@ function renderHomeCampaigns(activeId) {
 
         if (qIdx >= 0) {
             const ctrls = el('div', {class: 'queue-ctrls'});
-            ctrls.appendChild(makeIconBtn('up', 'q-btn', 'Move up', () => queueAction('move', c.id, 'up'), qIdx === 0));
-            ctrls.appendChild(makeIconBtn('down', 'q-btn', 'Move down', () => queueAction('move', c.id, 'down'), qIdx >= queuedCamps.length - 1));
-            ctrls.appendChild(makeIconBtn('close', 'q-btn q-remove', 'Remove from queue', () => queueAction('remove', c.id)));
+            ctrls.appendChild(makeIconBtn('up', 'q-btn', t('main.progress.move_up'), () => queueAction('move', c.id, 'up'), qIdx === 0));
+            ctrls.appendChild(makeIconBtn('down', 'q-btn', t('main.progress.move_down'), () => queueAction('move', c.id, 'down'), qIdx >= queuedCamps.length - 1));
+            ctrls.appendChild(makeIconBtn('close', 'q-btn q-remove', t('main.progress.remove_queue'), () => queueAction('remove', c.id)));
             topRow.appendChild(ctrls);
         }
         item.appendChild(topRow);
@@ -1207,7 +1274,7 @@ function renderInventory() {
         const header = el('div', {class:'campaign-header'});
         const gameDiv = el('div', {class:'campaign-game'});
         gameDiv.appendChild(el('span', {class:'campaign-game-name'}, camp.category?.name || ''));
-        const priorityLabel = camp.priority === 'specific' ? '🎯 Team' : '🌐 General';
+        const priorityLabel = camp.priority === 'specific' ? t('inv.priority.team') : t('inv.priority.general');
         gameDiv.appendChild(el('span', {class:'campaign-badge priority'}, priorityLabel));
         gameDiv.appendChild(el('span', {class:'campaign-badge ' + (camp.status || '')}, t('inv.status.' + camp.status, {}, camp.status)));
         header.appendChild(gameDiv);
@@ -1229,7 +1296,7 @@ function renderInventory() {
 
             if (!isHead) {
                 const inQ = qIdx > 0;
-                const qBtn = el('button', {class: 'mine-camp-btn' + (inQ ? ' queued' : '')}, inQ ? `#${qIdx + 1} ×` : '+ Queue');
+                const qBtn = el('button', {class: 'mine-camp-btn' + (inQ ? ' queued' : '')}, inQ ? `#${qIdx + 1} ×` : t('inv.queue_add'));
                 qBtn.onclick = (e) => {
                     e.stopPropagation();
                     queueAction(inQ ? 'remove' : 'add', camp.id);
@@ -1361,6 +1428,7 @@ document.addEventListener('DOMContentLoaded', () => {
         state.lastFilterKey = '';
         state.lastChannelsKey = '';
         applyI18n();
+        renderTargetFilter();
         renderProfile();
         renderProgress();
         renderInventory();
@@ -1427,7 +1495,7 @@ document.addEventListener('DOMContentLoaded', () => {
         proxyTestBtn.addEventListener('click', async () => {
             const proxyUrl = proxyInput.value.trim();
             if (!proxyUrl) {
-                proxyTestResult.textContent = state.lang === 'zh' ? '请输入代理地址' : 'Please enter a proxy address';
+                proxyTestResult.textContent = t('set.actions.proxy_empty');
                 proxyTestResult.style.display = 'block';
                 proxyTestResult.className = 'verify-result error';
                 return;
@@ -1447,10 +1515,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 proxyTestResult.style.display = 'block';
                 if (data.ok) {
-                    proxyTestResult.textContent = data.message || t('set.actions.proxy_ok');
+                    proxyTestResult.textContent = t('set.actions.proxy_ok') + (data.ip ? ` (IP: ${data.ip})` : '');
                     proxyTestResult.className = 'verify-result success';
                 } else {
-                    proxyTestResult.textContent = data.error || t('set.actions.proxy_fail');
+                    proxyTestResult.textContent = t('set.actions.proxy_fail') + (data.error ? `: ${data.error}` : '');
                     proxyTestResult.className = 'verify-result error';
                 }
             } catch (e) {
