@@ -639,10 +639,12 @@ class Farmer:
                 if not cid or status == "claimed" or thresh <= 0 or prog < thresh:
                     continue
                 fail_key = f"challenge:{cid}"
-                if fail_key in self._claim_failed_rewards and now - self._claim_failed_rewards[fail_key] < self._claim_fail_cooldown:
+                was_failed = fail_key in self._claim_failed_rewards
+                if was_failed and now - self._claim_failed_rewards[fail_key] < 1800:
                     continue
                 name = ch.get("name") or cid[:12]
-                state.log(f"Auto-claiming daily challenge: {name}...")
+                if not was_failed:
+                    state.log(f"Auto-claiming daily challenge: {name}...")
                 claim_headers = {**headers, "Content-Type": "application/json"}
                 resp = await _run_sync(
                     _post_request,
@@ -655,7 +657,8 @@ class Farmer:
                     state.log(f"✓ Claimed daily challenge: {name}!")
                     self._clear_claim_failure(fail_key)
                 else:
-                    state.log(f"✗ Daily challenge claim failed: {name}")
+                    if not was_failed:
+                        state.log(f"✗ Daily challenge claim failed: {name}")
                     self._save_claim_failure(fail_key)
         except Exception as e:
             logger.debug(f"Daily challenge check error: {e}")
