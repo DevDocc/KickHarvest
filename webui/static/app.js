@@ -467,35 +467,55 @@ function renderChannels(priorities) {
 }
 
 // ==================== Render: Logs ====================
-const logTranslations = [
-    ['Auto-starting farmer (cookies detected)...', '检测到 Cookies，自动启动挖掘器...'],
-    ['No cookies found. Farmer idle. Use web UI to configure.', '未找到 Cookies。挖掘器空闲。请通过 Web UI 配置。'],
-    ['No cookies found. Waiting...', '未找到 Cookies，等待中...'],
-    ['Farmer started for category: Auto (Smart Priority)', '挖掘器启动，模式: 智能优先级'],
-    ['No active campaigns or auth error.', '无活跃活动或认证失败。'],
-    ['No suitable streamers found. Retrying in 60s...', '未找到合适的主播，60秒后重试...'],
-    ['Farmer stopped.', '挖掘器已停止。'],
-    ['Stop requested.', '已请求停止。'],
-    ['Failed to get connection token.', '获取连接 Token 失败。'],
+const LOG_EXACT_KEYS = [
+    ['Auto-starting farmer (cookies detected)...', 'log.auto_starting'],
+    ['No cookies found. Farmer idle. Use web UI to configure.', 'log.no_cookies_idle'],
+    ['No cookies found. Waiting...', 'log.no_cookies_wait'],
+    ['Loaded browser cookies for direct authentication.', 'log.cookies_loaded'],
+    ['Farmer started for category: Auto (Smart Priority)', 'log.farmer_started'],
+    ['No active campaigns found. Retrying in 60s...', 'log.no_campaigns'],
+    ['Campaign queue completed — returning to Target Games filter.', 'log.queue_done'],
+    ['All rewards completed! Nothing to farm.', 'log.all_completed'],
+    ['No suitable streamers found. Retrying in 60s...', 'log.no_streamers'],
+    ['Farmer stopped.', 'log.farmer_stopped'],
+    ['Stop requested.', 'log.stop_requested'],
+    ['Failed to get connection token.', 'log.token_fail'],
+    ['Warning: Could not get livestream_id, using channel_id as fallback', 'log.livestream_fallback'],
+    ['All rewards claimed for this campaign! Switching to next...', 'log.campaign_done_next'],
+    ['✓ Claimed reward successfully!', 'log.claim_ok'],
+    ['✗ Claim failed', 'log.claim_fail'],
+];
+
+const LOG_PATTERN_KEYS = [
+    [/Smart priority: (\d+) Team drops, (\d+) General drops/, 'log.smart_priority', ['team', 'general']],
+    [/Found Team streamer: (\S+) \(live\) → (.+)/, 'log.found_team', ['user', 'camp']],
+    [/No Team streamers live, falling back to random (.+) streamer/, 'log.fallback_random', ['cat']],
+    [/Farming: (\S+) \[([^\]]+)\]/, 'log.farming', ['user', 'mode']],
+    [/Found livestream_id: (\d+)/, 'log.found_livestream', ['id']],
+    [/Priority streamer (\S+) is live!/, 'log.priority_live', ['user']],
+    [/No progress on (\S+) for 5 min, switching streamer\.\.\./, 'log.stall_switch', ['user']],
+    [/(\S+) (.+), switching streamer\.\.\./, 'log.streamer_switch', ['user', 'reason']],
+    [/Auto-claiming reward ([^.]+)\.\.\./, 'log.auto_claiming', ['id']],
+    [/Auto-claiming daily challenge: (.+)\.\.\./, 'log.challenge_claiming', ['name']],
+    [/✓ Claimed daily challenge: (.+)!/, 'log.challenge_ok', ['name']],
+    [/✗ Daily challenge claim failed: (.+)/, 'log.challenge_fail', ['name']],
+    [/Iteration error: (.+), retrying in 60s\.\.\./, 'log.iter_error', ['err']],
+    [/Fatal error: (.+)/, 'log.fatal_error', ['err']],
 ];
 
 function translateLog(line) {
-    if (state.lang !== 'zh') return line;
-    for (const [en, zh] of logTranslations) {
-        if (line.includes(en)) return line.replace(en, zh);
+    if (state.lang === 'en') return line;
+    for (const [en, key] of LOG_EXACT_KEYS) {
+        if (line.includes(en)) return line.replace(en, t(key));
     }
-    let m = line.match(/Smart priority: (\d+) Team drops, (\d+) General drops/);
-    if (m) return line.replace(m[0], `智能优先级: ${m[1]} 个 Team 掉宝, ${m[2]} 个通用掉宝`);
-    m = line.match(/Found Team streamer: (\S+) \(live\) → (.+)/);
-    if (m) return line.replace(m[0], `找到 Team 主播: ${m[1]} (直播中) → ${m[2]}`);
-    m = line.match(/No Team streamers live, falling back to random (.+) streamer/);
-    if (m) return line.replace(m[0], `无 Team 主播在线，回退到随机 ${m[1]} 主播`);
-    m = line.match(/Farming: (\S+) \[(.+)\]/);
-    if (m) return line.replace(m[0], `挖矿中: ${m[1]} [${m[2]}]`);
-    m = line.match(/Found livestream_id: (\d+)/);
-    if (m) return line.replace(m[0], `找到 livestream_id: ${m[1]}`);
-    m = line.match(/Warning: Could not get livestream_id, using channel_id as fallback/);
-    if (m) return '警告: 无法获取 livestream_id，使用 channel_id 作为备用';
+    for (const [re, key, names] of LOG_PATTERN_KEYS) {
+        const m = line.match(re);
+        if (m) {
+            const params = {};
+            names.forEach((n, idx) => { params[n] = m[idx + 1]; });
+            return line.replace(m[0], t(key, params));
+        }
+    }
     return line;
 }
 
