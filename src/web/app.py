@@ -156,7 +156,7 @@ def create_app():
             "current_version": "KickHarvest",
             "latest_version": None,
             "update_available": False,
-            "download_url": "https://github.com/DevDocc/kickdropsVPS",
+            "download_url": "https://github.com/DevDocc/KickHarvest",
         })
 
 

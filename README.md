@@ -18,8 +18,8 @@
 ### 1. Clone & Start
 
 ```bash
-git clone https://github.com/DevDocc/kickdropsVPS.git
-cd kickdropsVPS
+git clone https://github.com/DevDocc/KickHarvest.git
+cd KickHarvest
 mkdir -p data
 docker compose up -d --build
 ```
@@ -42,7 +42,7 @@ Then open `http://localhost:3200`.
 2. Log in to [Kick.com](https://kick.com) and export cookies in Netscape `cookies.txt` format.
 3. Upload to `./data/cookies.txt` on the VPS:
    ```bash
-   scp cookies.txt user@your-vps-ip:~/kickdropsVPS/data/cookies.txt
+   scp cookies.txt user@your-vps-ip:~/KickHarvest/data/cookies.txt
    ```
 4. Click **Settings → Reload → Start Mining** in the Web UI.
 
