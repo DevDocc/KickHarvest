@@ -659,7 +659,7 @@ def create_app():
 
     @app.route("/api/set_lang/<lang>", methods=["POST"])
     def api_set_lang(lang):
-        if lang not in ("zh", "en"):
+        if lang not in ("zh", "en", "es", "pt", "fr", "ru"):
             return jsonify({"error": "unsupported language"}), 400
         current = load_settings()
         current["language"] = lang
