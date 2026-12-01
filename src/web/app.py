@@ -26,6 +26,16 @@ DEFAULT_SETTINGS = {
     "campaign_queue": [],
 }
 
+SUPPORTED_LANGUAGES = (
+    ("en", "English"),
+    ("es", "Español"),
+    ("pt", "Português"),
+    ("tr", "Türkçe"),
+    ("ar", "العربية"),
+    ("zh", "中文"),
+)
+SUPPORTED_LANG_CODES = {code for code, _ in SUPPORTED_LANGUAGES}
+
 _ssl_ctx = ssl.create_default_context()
 
 
@@ -138,12 +148,17 @@ def create_app():
             action = "waiting"
         else:
             action = "idle"
+        current_lang = load_settings().get("language", "en")
+        if current_lang not in SUPPORTED_LANG_CODES:
+            current_lang = "en"
         return render_template("index.html",
             farmer_running=running,
             farmer_action=action,
             authenticated=_cookies_exist(),
             current_streamer=state.current_streamer or "",
             asset_v=asset_version,
+            languages=SUPPORTED_LANGUAGES,
+            current_lang=current_lang,
         )
 
     @app.route("/api/health")
@@ -642,24 +657,24 @@ def create_app():
 
             return jsonify({
                 "ok": True,
-                "message": f"代理连接成功 (IP: {result.get('origin', 'unknown')})",
                 "ip": result.get("origin", "unknown"),
             })
 
         except urllib.error.URLError as e:
-            return jsonify({"ok": False, "error": f"连接失败: {str(e.reason)}"})
+            return jsonify({"ok": False, "error_code": "connection", "detail": str(e.reason)})
         except socket.timeout:
-            return jsonify({"ok": False, "error": "连接超时 (10秒)"})
+            return jsonify({"ok": False, "error_code": "timeout"})
         except Exception as e:
-            return jsonify({"ok": False, "error": f"测试失败: {str(e)}"})
+            return jsonify({"ok": False, "error_code": "unknown", "detail": str(e)})
 
     @app.route("/api/lang")
     def api_lang():
-        return jsonify({"lang": load_settings().get("language", "en")})
+        lang = load_settings().get("language", "en")
+        return jsonify({"lang": lang if lang in SUPPORTED_LANG_CODES else "en"})
 
     @app.route("/api/set_lang/<lang>", methods=["POST"])
     def api_set_lang(lang):
-        if lang not in ("en", "es", "ru", "pt", "fr", "zh"):
+        if lang not in SUPPORTED_LANG_CODES:
             return jsonify({"error": "unsupported language"}), 400
         current = load_settings()
         current["language"] = lang

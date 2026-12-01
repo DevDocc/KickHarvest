@@ -111,5 +111,6 @@
   "inv.priority.team": "🎯 Equipo",
   "inv.priority.general": "🌐 General",
   "inv.queue_add": "+ Cola",
-  "set.actions.proxy_empty": "Introduce una dirección de proxy"
+  "set.actions.proxy_empty": "Introduce una dirección de proxy",
+  "set.actions.proxy_timeout": "✗ Tiempo de espera del proxy agotado (10s)"
 }

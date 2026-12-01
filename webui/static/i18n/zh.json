@@ -111,5 +111,6 @@
   "inv.priority.team": "🎯 Team",
   "inv.priority.general": "🌐 通用",
   "inv.queue_add": "+ 队列",
-  "set.actions.proxy_empty": "请输入代理地址"
+  "set.actions.proxy_empty": "请输入代理地址",
+  "set.actions.proxy_timeout": "✗ 代理连接超时 (10秒)"
 }

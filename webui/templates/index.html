@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ current_lang }}" dir="{{ 'rtl' if current_lang == 'ar' else 'ltr' }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -16,12 +16,9 @@
                     <label for="language" class="language-selector">
                         <span data-i18n="header.language">Language:</span>
                         <select id="language">
-                            <option value="en" selected>English</option>
-                            <option value="es">Español</option>
-                            <option value="ru">Русский</option>
-                            <option value="pt">Português</option>
-                            <option value="fr">Français</option>
-                            <option value="zh">中文</option>
+                            {% for code, label in languages %}
+                            <option value="{{ code }}"{% if code == current_lang %} selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
                         </select>
                     </label>
                 </div>

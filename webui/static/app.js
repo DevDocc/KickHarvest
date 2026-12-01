@@ -24,6 +24,8 @@ const state = { lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_
 const t = (key, r = {}) => { let s = i18n[state.lang]?.[key] || i18n.en[key] || key; Object.entries(r).forEach(([k,v]) => s = s.replaceAll(`{${k}}`, v)); return s; };
 
 function applyI18n() {
+    document.documentElement.lang = state.lang;
+    document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
     document.querySelectorAll('[data-i18n]').forEach(el => { const k = el.getAttribute('data-i18n'); const v = t(k); if (v) el.textContent = v; });
     document.querySelectorAll('[data-i18n-ph]').forEach(el => { const k = el.getAttribute('data-i18n-ph'); const v = t(k); if (v) el.placeholder = v; });
 }
@@ -384,8 +386,13 @@ async function fetchSettings() {
         // Apply dark mode
         document.body.classList.toggle('dark-mode', state.dark_mode);
         document.getElementById('dark-mode').checked = state.dark_mode;
-        // Apply language selector
-        document.getElementById('language').value = state.lang;
+        // Apply language selector (fall back to 'en' if saved code is no longer in dropdown)
+        const langSelect = document.getElementById('language');
+        if (langSelect) {
+            const valid = [...langSelect.options].some(o => o.value === state.lang);
+            if (!valid) state.lang = 'en';
+            langSelect.value = state.lang;
+        }
         // Apply proxy input
         const proxyInput = document.getElementById('proxy-input');
         if (proxyInput) proxyInput.value = state.proxy;
@@ -937,8 +944,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (data.ok) {
                     proxyTestResult.textContent = t('set.actions.proxy_ok') + (data.ip ? ` (IP: ${data.ip})` : '');
                     proxyTestResult.className = 'verify-result success';
+                } else if (data.error_code === 'timeout') {
+                    proxyTestResult.textContent = t('set.actions.proxy_timeout');
+                    proxyTestResult.className = 'verify-result error';
                 } else {
-                    proxyTestResult.textContent = t('set.actions.proxy_fail') + (data.error ? `: ${data.error}` : '');
+                    const detail = data.detail || data.error;
+                    proxyTestResult.textContent = t('set.actions.proxy_fail') + (detail ? `: ${detail}` : '');
                     proxyTestResult.className = 'verify-result error';
                 }
             } catch (e) {

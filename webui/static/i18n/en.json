@@ -111,5 +111,6 @@
   "inv.priority.team": "🎯 Team",
   "inv.priority.general": "🌐 General",
   "inv.queue_add": "+ Queue",
-  "set.actions.proxy_empty": "Please enter a proxy address"
+  "set.actions.proxy_empty": "Please enter a proxy address",
+  "set.actions.proxy_timeout": "✗ Proxy connection timed out (10s)"
 }

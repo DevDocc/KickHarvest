@@ -111,5 +111,6 @@
   "inv.priority.team": "🎯 Equipe",
   "inv.priority.general": "🌐 Geral",
   "inv.queue_add": "+ Fila",
-  "set.actions.proxy_empty": "Digite um endereço de proxy"
+  "set.actions.proxy_empty": "Digite um endereço de proxy",
+  "set.actions.proxy_timeout": "✗ Tempo limite da conexão proxy excedido (10s)"
 }
