@@ -152,5 +152,7 @@
   "log.challenge_ok": "✓ Claimed daily challenge: {name}!",
   "log.challenge_fail": "✗ Daily challenge claim failed: {name}",
   "log.iter_error": "Iteration error: {err}, retrying in 60s...",
-  "log.fatal_error": "Fatal error: {err}"
+  "log.fatal_error": "Fatal error: {err}",
+  "set.cookies.clear": "Clear Cookies",
+  "set.cookies.cleared": "✓ Cookies cleared"
 }

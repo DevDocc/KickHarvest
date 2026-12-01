@@ -152,5 +152,7 @@
   "log.challenge_ok": "✓ 已领取每日挑战: {name}!",
   "log.challenge_fail": "✗ 每日挑战领取失败: {name}",
   "log.iter_error": "循环错误: {err}，60秒后重试...",
-  "log.fatal_error": "致命错误: {err}"
+  "log.fatal_error": "致命错误: {err}",
+  "set.cookies.clear": "清除 Cookies",
+  "set.cookies.cleared": "✓ Cookies 已清除"
 }

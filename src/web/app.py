@@ -693,8 +693,18 @@ def create_app():
             return jsonify({"error": f"Failed to save language: {e}"}), 500
         return jsonify({"ok": True, "lang": lang})
 
-    @app.route("/api/cookies", methods=["POST"])
+    @app.route("/api/cookies", methods=["POST", "DELETE"])
     def api_upload_cookies():
+        if request.method == "DELETE":
+            if farmer.is_running:
+                state.request_stop()
+            for p in (config.DATA_DIR / "cookies.txt", config.COOKIES_FILE):
+                try:
+                    p.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            return jsonify({"ok": True})
+
         MAX_BYTES = 512 * 1024
         if "file" in request.files:
             raw = request.files["file"].read(MAX_BYTES + 1)

@@ -152,5 +152,7 @@
   "log.challenge_ok": "✓ تم استلام التحدي اليومي: {name}!",
   "log.challenge_fail": "✗ فشل استلام التحدي اليومي: {name}",
   "log.iter_error": "خطأ في الدورة: {err}، إعادة المحاولة خلال 60 ثانية...",
-  "log.fatal_error": "خطأ فادح: {err}"
+  "log.fatal_error": "خطأ فادح: {err}",
+  "set.cookies.clear": "مسح الكوكيز",
+  "set.cookies.cleared": "✓ تم مسح الكوكيز"
 }

@@ -1211,6 +1211,14 @@ header h1 {
 .action-button.secondary:hover {
     background: var(--bg-tertiary, #3f3f46);
 }
+.action-button.danger {
+    background: rgba(252, 83, 83, 0.12);
+    border: 1px solid rgba(252, 83, 83, 0.35);
+    color: #fc5353;
+}
+.action-button.danger:hover {
+    background: rgba(252, 83, 83, 0.22);
+}
 .action-button.secondary:disabled {
     opacity: 0.5;
     cursor: not-allowed;

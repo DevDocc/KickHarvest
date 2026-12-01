@@ -928,6 +928,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const cookiesFileInput = document.getElementById('cookies-file-input');
     const cookiesUploadBtn = document.getElementById('cookies-upload-btn');
     const cookiesSaveBtn = document.getElementById('cookies-save-btn');
+    const cookiesClearBtn = document.getElementById('cookies-clear-btn');
     const cookiesResult = document.getElementById('cookies-save-result');
 
     const submitCookies = async (payload) => {
@@ -977,6 +978,33 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (cookiesSaveBtn && cookiesTextarea) {
         cookiesSaveBtn.addEventListener('click', async () => {
             await submitCookies(cookiesTextarea.value);
+        });
+    }
+
+    if (cookiesClearBtn) {
+        cookiesClearBtn.addEventListener('click', async () => {
+            if (!cookiesResult) return;
+            cookiesResult.style.display = 'none';
+            try {
+                const resp = await fetch('/api/cookies', { method: 'DELETE' });
+                const data = await resp.json();
+                cookiesResult.style.display = 'block';
+                if (resp.ok && data.ok) {
+                    if (cookiesTextarea) cookiesTextarea.value = '';
+                    cookiesResult.textContent = t('set.cookies.cleared');
+                    cookiesResult.className = 'verify-result success';
+                    fetchStatus();
+                    fetchCampaigns(true);
+                    fetchProfile(true);
+                } else {
+                    cookiesResult.textContent = t('set.cookies.err_save');
+                    cookiesResult.className = 'verify-result error';
+                }
+            } catch (e) {
+                cookiesResult.style.display = 'block';
+                cookiesResult.textContent = t('set.cookies.err_save') + ': ' + e.message;
+                cookiesResult.className = 'verify-result error';
+            }
         });
     }
 

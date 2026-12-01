@@ -152,5 +152,7 @@
   "log.challenge_ok": "✓ ¡Desafío diario reclamado: {name}!",
   "log.challenge_fail": "✗ Error al reclamar desafío diario: {name}",
   "log.iter_error": "Error de ciclo: {err}, reintentando en 60s...",
-  "log.fatal_error": "Error fatal: {err}"
+  "log.fatal_error": "Error fatal: {err}",
+  "set.cookies.clear": "Borrar Cookies",
+  "set.cookies.cleared": "✓ Cookies eliminadas"
 }

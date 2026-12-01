@@ -152,5 +152,7 @@
   "log.challenge_ok": "✓ Günlük görev alındı: {name}!",
   "log.challenge_fail": "✗ Günlük görev alınamadı: {name}",
   "log.iter_error": "Döngü hatası: {err}, 60sn sonra tekrar denenecek...",
-  "log.fatal_error": "Kritik hata: {err}"
+  "log.fatal_error": "Kritik hata: {err}",
+  "set.cookies.clear": "Cookie Temizle",
+  "set.cookies.cleared": "✓ Cookie temizlendi"
 }
