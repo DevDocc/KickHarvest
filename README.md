@@ -4,7 +4,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/kickharvest-dashboard.png" alt="KickHarvest Web UI" width="800">
+  <img src="assets/kickharvest-v2.png" alt="KickHarvest Web UI" width="800">
 </p>
 
 ---
