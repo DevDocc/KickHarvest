@@ -1,7 +1,8 @@
 services:
-  kick-miner:
+  kickharvest:
     build: .
-    container_name: kick-miner
+    image: kickharvest:latest
+    container_name: kickharvest
     restart: unless-stopped
     ports:
       - "127.0.0.1:3200:3200"
