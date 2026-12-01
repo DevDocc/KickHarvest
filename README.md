@@ -44,11 +44,8 @@ Then open `http://localhost:3200`.
 
 1. Install **Get cookies.txt LOCALLY** ([Chrome](https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc) / [Firefox](https://addons.mozilla.org/en-US/firefox/addon/get-cookies-txt-locally/)).
 2. Log in to [Kick.com](https://kick.com) and export cookies in Netscape `cookies.txt` format.
-3. Upload to `./data/cookies.txt` on the VPS:
-   ```bash
-   scp cookies.txt user@your-vps-ip:~/KickHarvest/data/cookies.txt
-   ```
-4. Click **Settings → Reload → Start Mining** in the Web UI.
+3. Open **Settings → Kick Cookies** in the Web UI (`http://localhost:3200`) and either upload `cookies.txt` or paste its contents and click **Save Cookies** (stored write-only in `./data/cookies.txt`).
+   *(Or copy via `scp cookies.txt user@your-vps-ip:~/KickHarvest/data/cookies.txt` and click **Settings → Reload → Start Mining**.)*
 
 ---
 
@@ -66,16 +63,16 @@ Then open `http://localhost:3200`.
 ## Project Structure
 
 ```
-kick-miner-pro/
+KickHarvest/
 ├── src/
 │   ├── client.py      # Kick API + TLS fingerprint
 │   ├── farmer.py      # Scheduling logic
 │   ├── state.py       # State management
-│   ├── cookies.py     # Cookie parser
+│   ├── cookies.py     # Cookie parser & validator
 │   └── web/app.py     # Flask API
 ├── webui/
 │   ├── templates/     # HTML
-│   └── static/        # JS/CSS
+│   └── static/        # JS/CSS + i18n/*.json
 ├── Dockerfile
 └── requirements.txt
 ```
@@ -86,8 +83,8 @@ kick-miner-pro/
 
 | Architecture | Image |
 |--------------|-------|
-| x86_64 (Intel/AMD) | `ghcr.io/ab-code520/kick-miner-pro:latest` |
-| ARM64 (M1/M2/RPi) | `ghcr.io/ab-code520/kick-miner-pro:latest` |
+| x86_64 (Intel/AMD) | `ghcr.io/devdocc/kickharvest:latest` |
+| ARM64 (M1/M2/RPi) | `ghcr.io/devdocc/kickharvest:latest` |
 
 ---
 
