@@ -212,19 +212,20 @@ def create_app():
 
         auth_headers = {"Authorization": f"Bearer {token}"}
 
-        def _fetch_kick(path):
+        def _fetch_kick(path, host="web.kick.com"):
             try:
-                data = farmer.client._request(f"https://web.kick.com{path}", extra_headers=auth_headers)
+                data = farmer.client._request(f"https://{host}{path}", extra_headers=auth_headers)
                 if isinstance(data, dict):
                     return data
             except Exception:
                 pass
-            try:
-                st, data = _kick_api("GET", path, token)
-                if st == 200 and isinstance(data, dict):
-                    return data
-            except Exception:
-                pass
+            if host == "web.kick.com":
+                try:
+                    st, data = _kick_api("GET", path, token)
+                    if st == 200 and isinstance(data, dict):
+                        return data
+                except Exception:
+                    pass
             return {}
 
         lvl_raw = _fetch_kick("/api/v1/gamification/user/level")
@@ -236,11 +237,19 @@ def create_app():
         badge_url = badge.get("animated_image_url") or badge.get("image_url") or ""
 
         username = None
-        sess_raw = _fetch_kick("/api/v1/user/session")
-        sess = sess_raw.get("data") if isinstance(sess_raw.get("data"), dict) else sess_raw
-        if isinstance(sess, dict):
-            user_obj = sess.get("user") if isinstance(sess.get("user"), dict) else sess
-            username = user_obj.get("username") or user_obj.get("slug")
+        for host, path in (
+            ("kick.com", "/api/v1/user"),
+            ("web.kick.com", "/api/v1/user"),
+            ("web.kick.com", "/api/v1/user/session"),
+            ("kick.com", "/api/v1/user/session"),
+        ):
+            sess_raw = _fetch_kick(path, host=host)
+            sess = sess_raw.get("data") if isinstance(sess_raw.get("data"), dict) else sess_raw
+            if isinstance(sess, dict):
+                user_obj = sess.get("user") if isinstance(sess.get("user"), dict) else sess
+                username = user_obj.get("username") or user_obj.get("slug")
+                if username:
+                    break
 
         streak_val = None
         streak_raw = _fetch_kick("/api/v1/gamification/streak?window_size=7")
