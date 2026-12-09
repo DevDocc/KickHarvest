@@ -1,6 +1,7 @@
 import json
 import logging
 import threading
+import time
 from datetime import datetime, timezone
 
 from src import config
@@ -34,6 +35,10 @@ class AppState:
         self.ratings = {}
         self.campaigns = []
         self.network_error = None
+        self.session_start = time.time()
+        self.streamer_started_at = None
+        self.session_drops_claimed = 0
+        self.session_minutes = 0
         self._stop_event = threading.Event()
         self._switch_event = threading.Event()
 
@@ -68,10 +73,36 @@ class AppState:
 
     def set_streamer(self, name, channel_type=None, campaign_name=None):
         with self._lock:
+            if name and name != self.current_streamer:
+                self.streamer_started_at = time.time()
+            elif not name:
+                self.streamer_started_at = None
             self.current_streamer = name
             self.current_campaign = campaign_name
             self.channel_type = channel_type
         self._schedule_save()
+
+    def record_claim(self):
+        with self._lock:
+            self.session_drops_claimed += 1
+
+    def add_watch_minute(self):
+        with self._lock:
+            self.session_minutes += 1
+
+    def get_session_stats(self):
+        with self._lock:
+            streamer_secs = (
+                int(time.time() - self.streamer_started_at)
+                if (self.current_streamer and self.streamer_started_at)
+                else 0
+            )
+            return {
+                "drops_claimed": self.session_drops_claimed,
+                "minutes_watched": self.session_minutes,
+                "streamer_seconds": max(0, streamer_secs),
+                "uptime_seconds": max(0, int(time.time() - self.session_start)),
+            }
 
     def _sync_priorities_locked(self):
         self.priorities = [u for u in self.priorities if u.lower() in self.ratings]

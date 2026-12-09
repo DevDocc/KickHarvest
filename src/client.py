@@ -323,6 +323,7 @@ class KickClient:
                             }},
                         }))
                         logger.info(f"Sent user_event for {username}")
+                        state.add_watch_minute()
                         last_user_event = now
 
                         if now - last_cat_check >= 120:

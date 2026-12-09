@@ -20,7 +20,7 @@ async function loadLanguage(lang) {
     }
 }
 
-const state = { lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], target_games_raw: '', target_campaign_id: '', campaign_queue: [], profile: null, followed: [], lastLogCount: 0, lastLogKey: '', lastFilterKey: '', lastChannelsKey: '', lastCampaignsKey: '', lastProfileKey: '', lastFollowedKey: '' };
+const state = { lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], target_games_raw: '', target_campaign_id: '', campaign_queue: [], profile: null, stats: null, sessionStartXp: null, followed: [], lastLogCount: 0, lastLogKey: '', lastFilterKey: '', lastChannelsKey: '', lastCampaignsKey: '', lastProfileKey: '', lastFollowedKey: '' };
 const t = (key, r = {}) => { let s = i18n[state.lang]?.[key] || i18n.en[key] || key; Object.entries(r).forEach(([k,v]) => s = s.replaceAll(`{${k}}`, v)); return s; };
 
 function applyI18n() {
@@ -162,6 +162,8 @@ async function fetchStatus() {
 
         // Channels
         state.ratings = d.ratings || {};
+        state.stats = d.stats || null;
+        renderSessionStats();
         renderChannels(d.priorities || []);
 
         // Current streamer
@@ -211,8 +213,44 @@ async function fetchProfile(force = false) {
         if (!force && key === state.lastProfileKey) return;
         state.lastProfileKey = key;
         state.profile = p;
+        if (state.sessionStartXp === null && typeof p.total_xp === 'number') {
+            state.sessionStartXp = p.total_xp;
+        }
         renderProfile();
+        renderSessionStats();
     } catch (e) { console.warn('fetchProfile:', e); }
+}
+
+function formatDuration(secs) {
+    const s = Math.max(0, Math.floor(secs || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const rem = s % 60;
+    if (h > 0) return `${h}h ${m}m`;
+    if (m > 0) return `${m}m ${rem}s`;
+    return `${rem}s`;
+}
+
+function renderSessionStats() {
+    const box = document.getElementById('session-stats');
+    if (!box) return;
+    const st = state.stats || {};
+    const xpGained = (state.sessionStartXp !== null && typeof state.profile?.total_xp === 'number')
+        ? Math.max(0, state.profile.total_xp - state.sessionStartXp)
+        : 0;
+    const items = [
+        ['Claimed', String(st.drops_claimed ?? 0)],
+        ['Watched', `${st.minutes_watched ?? 0}m`],
+        ['XP Gained', `+${xpGained.toLocaleString()}`],
+        ['On Streamer', state.farmer?.current_streamer ? formatDuration(st.streamer_seconds) : '—'],
+    ];
+    box.innerHTML = '';
+    items.forEach(([label, val]) => {
+        const chip = el('div', {class: 'stat-chip'});
+        chip.appendChild(el('span', {class: 'stat-chip-label'}, label));
+        chip.appendChild(el('span', {class: 'stat-chip-val'}, val));
+        box.appendChild(chip);
+    });
 }
 
 async function fetchFollowed(force = false) {
@@ -658,10 +696,11 @@ function renderProgress() {
     }
     if (!active) {
         const targets = state.target_games || [];
+        const notClaimed = c => !((c.rewards || []).length > 0 && c.rewards.every(r => r.claimed));
         active = Object.values(state.campaigns).find(c =>
-            c.status === 'active' &&
+            c.status === 'active' && notClaimed(c) &&
             (!targets.length || targets.some(tg => (c.category?.name || '').toLowerCase().includes(tg)))
-        ) || Object.values(state.campaigns).find(c => c.status === 'active');
+        ) || Object.values(state.campaigns).find(c => c.status === 'active' && notClaimed(c));
     }
     const noDrop = document.getElementById('no-drop-message');
     const dropInfo = document.getElementById('drop-info');
@@ -724,15 +763,16 @@ function renderHomeCampaigns(activeId) {
     if (!list) return;
     list.innerHTML = '';
     const queue = state.campaign_queue || [];
+    const isUnclaimed = c => !((c.rewards || []).length > 0 && c.rewards.every(r => r.claimed));
 
     const queuedCamps = queue
         .map(cid => state.campaigns[cid])
-        .filter(c => c && c.status === 'active');
+        .filter(c => c && c.status === 'active' && isUnclaimed(c));
 
     const activeCamp = activeId ? state.campaigns[activeId] : null;
     const allToShow = queuedCamps.length
         ? queuedCamps
-        : (activeCamp && activeCamp.status === 'active' ? [activeCamp] : []);
+        : (activeCamp && activeCamp.status === 'active' && isUnclaimed(activeCamp) ? [activeCamp] : []);
     if (!allToShow.length) return;
 
     const titleText = queuedCamps.length

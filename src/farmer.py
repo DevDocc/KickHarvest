@@ -667,6 +667,7 @@ class Farmer:
                             )
                             if claim_data is not None:
                                 r["claimed"] = True
+                                state.record_claim()
                                 state.log(f"✓ Claimed reward successfully!")
                                 self._clear_claim_failure(reward_id)
                             else:
@@ -729,6 +730,7 @@ class Farmer:
                     client=self.client,
                 )
                 if resp is not None:
+                    state.record_claim()
                     state.log(f"✓ Claimed daily challenge: {name}!")
                     self._clear_claim_failure(fail_key)
                 else:

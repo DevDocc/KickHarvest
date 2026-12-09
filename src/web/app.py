@@ -217,6 +217,7 @@ def create_app():
             },
             "priorities": state.get_priorities(),
             "ratings": state.get_ratings(),
+            "stats": state.get_session_stats(),
         })
 
     @app.route("/api/profile")
