@@ -536,19 +536,18 @@ function renderChannels(priorities) {
     prioList.forEach(name => {
         const lower = name.toLowerCase();
         if (shown.has(lower)) return;
-        shown.add(lower);
         const fMatch = followed.find(c => (c.username || '').toLowerCase() === lower);
         const isLive = fMatch ? !!fMatch.is_live : false;
+        if (!isLive) return;
+        shown.add(lower);
         const r = ratings[lower] || 5;
-        const div = el('div', {class: `channel-item ${isLive ? 'online' : ''}`});
+        const div = el('div', {class: 'channel-item online'});
         const row = el('div', {class:'channel-live-row'});
-        row.appendChild(el('span', {class:'channel-name'}, (isLive ? '● ' : '') + (fMatch?.display_name || name)));
+        row.appendChild(el('span', {class:'channel-name'}, '● ' + (fMatch?.display_name || name)));
         row.appendChild(makeStarRating(name, r));
-        row.appendChild(isLive
-            ? el('span', {class:'channel-live-badge'}, fMatch.viewer_count ? `${fMatch.viewer_count} viewers` : 'LIVE')
-            : el('span', {}));
+        row.appendChild(el('span', {class:'channel-live-badge'}, fMatch.viewer_count ? `${fMatch.viewer_count} viewers` : 'LIVE'));
         div.appendChild(row);
-        if (isLive && fMatch?.category_name) {
+        if (fMatch?.category_name) {
             div.appendChild(el('div', {class:'channel-campaign-sub'}, fMatch.category_name));
         }
         container.appendChild(div);
@@ -557,18 +556,16 @@ function renderChannels(priorities) {
     followed.forEach(ch => {
         const slug = ch.username || '';
         const lower = slug.toLowerCase();
-        if (!slug || shown.has(lower)) return;
+        if (!slug || !ch.is_live || shown.has(lower)) return;
         shown.add(lower);
         const r = ratings[lower] || 0;
-        const div = el('div', {class: `channel-item ${ch.is_live ? 'online' : 'offline'}`});
+        const div = el('div', {class: 'channel-item online'});
         const row = el('div', {class:'channel-live-row'});
-        row.appendChild(el('span', {class:'channel-name'}, (ch.is_live ? '● ' : '') + (ch.display_name || slug)));
+        row.appendChild(el('span', {class:'channel-name'}, '● ' + (ch.display_name || slug)));
         row.appendChild(makeStarRating(slug, r));
-        row.appendChild(ch.is_live
-            ? el('span', {class:'channel-live-badge'}, ch.viewer_count ? `${ch.viewer_count} viewers` : 'LIVE')
-            : el('span', {}));
+        row.appendChild(el('span', {class:'channel-live-badge'}, ch.viewer_count ? `${ch.viewer_count} viewers` : 'LIVE'));
         div.appendChild(row);
-        if (ch.is_live && ch.category_name) {
+        if (ch.category_name) {
             div.appendChild(el('div', {class:'channel-campaign-sub'}, ch.category_name));
         }
         container.appendChild(div);
