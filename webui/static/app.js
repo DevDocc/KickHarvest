@@ -20,7 +20,7 @@ async function loadLanguage(lang) {
     }
 }
 
-const state = { lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], target_games_raw: '', target_campaign_id: '', campaign_queue: [], profile: null, lastLogCount: 0, lastLogKey: '', lastFilterKey: '', lastChannelsKey: '', lastCampaignsKey: '', lastProfileKey: '' };
+const state = { lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], target_games_raw: '', target_campaign_id: '', campaign_queue: [], profile: null, followed: [], lastLogCount: 0, lastLogKey: '', lastFilterKey: '', lastChannelsKey: '', lastCampaignsKey: '', lastProfileKey: '', lastFollowedKey: '' };
 const t = (key, r = {}) => { let s = i18n[state.lang]?.[key] || i18n.en[key] || key; Object.entries(r).forEach(([k,v]) => s = s.replaceAll(`{${k}}`, v)); return s; };
 
 function applyI18n() {
@@ -212,6 +212,20 @@ async function fetchProfile(force = false) {
         state.profile = p;
         renderProfile();
     } catch (e) { console.warn('fetchProfile:', e); }
+}
+
+async function fetchFollowed(force = false) {
+    try {
+        const r = await fetch('/api/followed');
+        if (!r.ok) return;
+        const d = await r.json();
+        const list = d.channels || [];
+        const key = JSON.stringify(list);
+        if (!force && key === state.lastFollowedKey) return;
+        state.lastFollowedKey = key;
+        state.followed = list;
+        renderChannels(state.farmer?.priorities || []);
+    } catch (e) { console.warn('fetchFollowed:', e); }
 }
 
 function renderTargetFilter() {
@@ -436,7 +450,8 @@ function renderChannels(priorities) {
     const container = document.getElementById('channels-list');
     const activeStreamer = state.farmer?.current_streamer || '';
     const activeCampaign = state.farmer?.campaign || '';
-    const key = `${state.lang}|${activeStreamer}|${activeCampaign}|${(priorities || []).join(',')}`;
+    const followed = state.followed || [];
+    const key = `${state.lang}|${activeStreamer}|${activeCampaign}|${(priorities || []).join(',')}|${state.lastFollowedKey}`;
     if (key === state.lastChannelsKey) return;
     state.lastChannelsKey = key;
 
@@ -454,16 +469,38 @@ function renderChannels(priorities) {
         container.appendChild(liveDiv);
     }
 
-    if (!priorities.length && !activeStreamer) {
-        container.appendChild(el('p', {class:'empty-message'}, t('main.channels.no_channels')));
-        return;
-    }
-    priorities.forEach(name => {
-        if (name === activeStreamer) return;
+    const shown = new Set();
+    if (activeStreamer) shown.add(activeStreamer.toLowerCase());
+
+    (priorities || []).forEach(name => {
+        if (shown.has(name.toLowerCase())) return;
+        shown.add(name.toLowerCase());
         const div = el('div', {class:'channel-item'});
         div.appendChild(el('div', {class:'channel-name'}, name));
         container.appendChild(div);
     });
+
+    followed.forEach(ch => {
+        const slug = ch.username || '';
+        if (!slug || shown.has(slug.toLowerCase())) return;
+        shown.add(slug.toLowerCase());
+        const div = el('div', {class: `channel-item ${ch.is_live ? 'online' : 'offline'}`});
+        const row = el('div', {class:'channel-live-row'});
+        row.appendChild(el('span', {class:'channel-name'}, (ch.is_live ? '● ' : '') + (ch.display_name || slug)));
+        if (ch.is_live) {
+            const meta = ch.viewer_count ? `${ch.viewer_count} viewers` : 'LIVE';
+            row.appendChild(el('span', {class:'channel-live-badge'}, meta));
+        }
+        div.appendChild(row);
+        if (ch.is_live && ch.category_name) {
+            div.appendChild(el('div', {class:'channel-campaign-sub'}, ch.category_name));
+        }
+        container.appendChild(div);
+    });
+
+    if (!container.children.length) {
+        container.appendChild(el('p', {class:'empty-message'}, t('main.channels.no_channels')));
+    }
 }
 
 // ==================== Render: Logs ====================
@@ -1069,12 +1106,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // Refresh button
-    document.getElementById('btn-refresh-campaigns')?.addEventListener('click', () => { fetchCampaigns(true); fetchProfile(true); });
+    document.getElementById('btn-refresh-campaigns')?.addEventListener('click', () => { fetchCampaigns(true); fetchProfile(true); fetchFollowed(true); });
 
     // Start/Stop
     document.getElementById('start-btn')?.addEventListener('click', () => fetch('/api/start', {method:'POST'}).then(fetchStatus));
     document.getElementById('stop-btn')?.addEventListener('click', () => fetch('/api/stop_farmer', {method:'POST'}).then(fetchStatus));
-    document.getElementById('reload-btn')?.addEventListener('click', () => { fetchStatus(); fetchCampaigns(true); fetchProfile(true); });
+    document.getElementById('reload-btn')?.addEventListener('click', () => { fetchStatus(); fetchCampaigns(true); fetchProfile(true); fetchFollowed(true); });
 
     // Inventory filters
     ['filter-active','filter-upcoming','filter-expired','filter-finished'].forEach(id => {
@@ -1098,9 +1135,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     applyI18n();
     fetchStatus().then(() => fetchCampaigns(true));
     fetchProfile();
+    fetchFollowed();
 
     // Polling
     setInterval(fetchStatus, 5000);
     setInterval(fetchCampaigns, 30000);
     setInterval(fetchProfile, 60000);
+    setInterval(fetchFollowed, 30000);
 });

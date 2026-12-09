@@ -304,6 +304,14 @@ def create_app():
             "challenges": challenges,
         })
 
+    @app.route("/api/followed")
+    def api_followed():
+        token = _read_session_token()
+        if not token:
+            return jsonify({"channels": []})
+        channels = farmer.client.get_followed_channels(token, live_only=False)
+        return jsonify({"channels": channels})
+
     @app.route("/api/claim_challenge", methods=["POST"])
     def api_claim_challenge():
         token = _read_session_token()

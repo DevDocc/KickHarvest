@@ -146,12 +146,12 @@ class KickClient:
             logger.error(f"Failed to get random stream: {e}")
         return None
 
-    def get_followed_channels(self, session_token, max_pages=5):
-        """Return live channels from the user's Kick followed list."""
+    def get_followed_channels(self, session_token, max_pages=5, live_only=True):
+        """Return channels from the user's Kick followed list (live first)."""
         if not session_token:
             return []
         headers = {"Authorization": f"Bearer {session_token}"}
-        live_channels = []
+        result = []
         seen_ids = set()
         cursor = None
         for _ in range(max_pages):
@@ -167,17 +167,22 @@ class KickClient:
                 break
             channels = data.get("channels") or []
             for ch in channels:
-                if not isinstance(ch, dict) or not ch.get("is_live"):
+                if not isinstance(ch, dict):
+                    continue
+                is_live = bool(ch.get("is_live"))
+                if live_only and not is_live:
                     continue
                 slug = ch.get("channel_slug")
                 cid = ch.get("channel_id")
                 if not slug or not cid or cid in seen_ids:
                     continue
                 seen_ids.add(cid)
-                live_channels.append({
+                result.append({
                     "username": slug,
                     "channel_id": cid,
                     "display_name": ch.get("user_username") or slug,
+                    "is_live": is_live,
+                    "viewer_count": ch.get("viewer_count") or 0,
                     "category_name": ch.get("category_name") or "",
                     "category_slug": ch.get("category_slug") or "",
                 })
@@ -185,7 +190,8 @@ class KickClient:
             if next_cursor is None or next_cursor == cursor or not channels:
                 break
             cursor = next_cursor
-        return live_channels
+        result.sort(key=lambda c: (not c["is_live"], -(c["viewer_count"] or 0)))
+        return result
 
     def get_ws_token(self, session_token):
         try:
