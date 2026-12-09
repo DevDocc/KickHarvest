@@ -11,6 +11,6 @@ services:
     environment:
       - TZ=UTC
       # Comma-separated substring filter for game name/slug (leave empty for all games)
-      - TARGET_GAMES=grand theft auto
+      - TARGET_GAMES=
       # - HTTP_PROXY=http://user:pass@host:port
       # - HTTPS_PROXY=http://user:pass@host:port
