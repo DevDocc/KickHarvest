@@ -651,21 +651,15 @@ function renderHomeCampaigns(activeId) {
     if (!list) return;
     list.innerHTML = '';
     const queue = state.campaign_queue || [];
-    const targets = state.target_games || [];
 
     const queuedCamps = queue
         .map(cid => state.campaigns[cid])
         .filter(c => c && c.status === 'active');
 
-    const fallbackCamps = Object.values(state.campaigns).filter(c => {
-        if (c.status !== 'active' || queue.includes(c.id)) return false;
-        if (c.id === activeId) return true;
-        if (!targets.length) return true;
-        const catName = (c.category?.name || '').toLowerCase();
-        return targets.some(tg => catName.includes(tg));
-    });
-
-    const allToShow = [...queuedCamps, ...fallbackCamps];
+    const activeCamp = activeId ? state.campaigns[activeId] : null;
+    const allToShow = queuedCamps.length
+        ? queuedCamps
+        : (activeCamp && activeCamp.status === 'active' ? [activeCamp] : []);
     if (!allToShow.length) return;
 
     const titleText = queuedCamps.length
