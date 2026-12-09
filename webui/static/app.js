@@ -445,13 +445,33 @@ async function saveSettings(partial) {
     } catch (e) { return false; }
 }
 
+async function setPriorityStreamer(username, enable = true) {
+    const clean = (username || '').trim().toLowerCase();
+    if (!clean) return;
+    try {
+        const r = await fetch('/api/set_priority', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({username: clean, enable}),
+        });
+        if (r.ok) {
+            const d = await r.json();
+            if (state.farmer) state.farmer.priorities = d.priorities || [];
+            renderChannels(d.priorities || []);
+            setTimeout(fetchStatus, 400);
+        }
+    } catch (e) { console.warn('setPriorityStreamer:', e); }
+}
+
 // ==================== Render: Channels ====================
 function renderChannels(priorities) {
     const container = document.getElementById('channels-list');
     const activeStreamer = state.farmer?.current_streamer || '';
     const activeCampaign = state.farmer?.campaign || '';
     const followed = state.followed || [];
-    const key = `${state.lang}|${activeStreamer}|${activeCampaign}|${(priorities || []).join(',')}|${state.lastFollowedKey}`;
+    const prioList = priorities || [];
+    const prioSet = new Set(prioList.map(p => p.toLowerCase()));
+    const key = `${state.lang}|${activeStreamer}|${activeCampaign}|${prioList.join(',')}|${state.lastFollowedKey}`;
     if (key === state.lastChannelsKey) return;
     state.lastChannelsKey = key;
 
@@ -472,11 +492,24 @@ function renderChannels(priorities) {
     const shown = new Set();
     if (activeStreamer) shown.add(activeStreamer.toLowerCase());
 
-    (priorities || []).forEach(name => {
+    prioList.forEach(name => {
         if (shown.has(name.toLowerCase())) return;
         shown.add(name.toLowerCase());
-        const div = el('div', {class:'channel-item'});
-        div.appendChild(el('div', {class:'channel-name'}, name));
+        const fMatch = followed.find(c => (c.username || '').toLowerCase() === name.toLowerCase());
+        const isLive = fMatch ? !!fMatch.is_live : false;
+        const div = el('div', {class: `channel-item ${isLive ? 'online' : ''}`});
+        const row = el('div', {class:'channel-live-row'});
+        row.appendChild(el('span', {class:'channel-name'}, (isLive ? '● ' : '★ ') + name));
+        const right = el('div', {style:'display:flex;align-items:center;gap:6px;'});
+        right.appendChild(el('span', {class:'channel-live-badge'}, isLive ? 'PREFERRED · LIVE' : 'PREFERRED'));
+        const rmBtn = el('button', {class:'queue-btn', type:'button', title:'Remove'}, '×');
+        rmBtn.onclick = (e) => { e.stopPropagation(); setPriorityStreamer(name, false); };
+        right.appendChild(rmBtn);
+        row.appendChild(right);
+        div.appendChild(row);
+        if (isLive && fMatch?.category_name) {
+            div.appendChild(el('div', {class:'channel-campaign-sub'}, fMatch.category_name));
+        }
         container.appendChild(div);
     });
 
@@ -484,13 +517,19 @@ function renderChannels(priorities) {
         const slug = ch.username || '';
         if (!slug || shown.has(slug.toLowerCase())) return;
         shown.add(slug.toLowerCase());
+        const isPrio = prioSet.has(slug.toLowerCase());
         const div = el('div', {class: `channel-item ${ch.is_live ? 'online' : 'offline'}`});
         const row = el('div', {class:'channel-live-row'});
         row.appendChild(el('span', {class:'channel-name'}, (ch.is_live ? '● ' : '') + (ch.display_name || slug)));
+        const right = el('div', {style:'display:flex;align-items:center;gap:6px;'});
         if (ch.is_live) {
             const meta = ch.viewer_count ? `${ch.viewer_count} viewers` : 'LIVE';
-            row.appendChild(el('span', {class:'channel-live-badge'}, meta));
+            right.appendChild(el('span', {class:'channel-live-badge'}, meta));
         }
+        const pinBtn = el('button', {class:'queue-btn', type:'button', title: isPrio ? 'Unpin' : 'Prefer'}, isPrio ? '★' : '☆');
+        pinBtn.onclick = (e) => { e.stopPropagation(); setPriorityStreamer(slug, !isPrio); };
+        right.appendChild(pinBtn);
+        row.appendChild(right);
         div.appendChild(row);
         if (ch.is_live && ch.category_name) {
             div.appendChild(el('div', {class:'channel-campaign-sub'}, ch.category_name));
@@ -1097,6 +1136,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                 proxyTestBtn.textContent = t('set.actions.test_proxy');
             }
         });
+    }
+
+    // Preferred streamer add
+    const prioInput = document.getElementById('priority-streamer-input');
+    const prioAddBtn = document.getElementById('priority-streamer-add-btn');
+    if (prioAddBtn && prioInput) {
+        const submitPrio = () => {
+            const val = prioInput.value.trim();
+            if (!val) return;
+            setPriorityStreamer(val, true);
+            prioInput.value = '';
+        };
+        prioAddBtn.addEventListener('click', submitPrio);
+        prioInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitPrio(); });
     }
 
     // Refresh button

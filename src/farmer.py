@@ -418,28 +418,21 @@ class Farmer:
         return []
 
     async def _find_target_smart(self, campaigns, cookies, progress_data=None):
-        """Priority list → Team streamers → General random."""
-        # 1. Priority list
-        for username in state.get_priorities():
-            try:
-                data = await _run_sync(
-                    self.client._request,
-                    f"https://kick.com/api/v2/channels/{username}",
-                )
-                if data and data.get("livestream"):
-                    state.log(f"Priority streamer {username} is live!")
-                    return {"username": username, "channel_id": data.get("id"), "campaign_name": "Priority List"}
-            except Exception:
-                pass
+        """Priority/Followed-first within eligible campaign → Team streamers → General random."""
+        priorities = [p.lower() for p in state.get_priorities()]
+        priority_set = set(priorities)
 
-        # 2. Classify campaigns
+        # 1. Classify campaigns
         specific, general = _classify_campaigns(campaigns, progress_data)
         if specific:
             state.log(f"Smart priority: {len(specific)} Team drops, {len(general)} General drops")
 
-        # 3. Team streamers
+        # 2. Team streamers (prefer any channel in user's priority list first)
         for entry in specific:
-            for username in entry["channels"]:
+            channels = list(entry["channels"])
+            if priority_set:
+                channels.sort(key=lambda u: (0 if u.lower() in priority_set else 1, priorities.index(u.lower()) if u.lower() in priority_set else 0))
+            for username in channels:
                 try:
                     data = await _run_sync(
                         self.client._request,
@@ -458,11 +451,31 @@ class Farmer:
                 except Exception:
                     continue
 
-        # 4. General fallback
+        # 3. General fallback (prefer live priority streamers in the matching category first)
         for entry in general:
             cat_id = str(entry["campaign"].get("category", {}).get("id", ""))
             cat_name = entry["campaign"].get("category", {}).get("name", "Unknown")
             if cat_id:
+                for p_user in state.get_priorities():
+                    try:
+                        data = await _run_sync(
+                            self.client._request,
+                            f"https://kick.com/api/v2/channels/{p_user}",
+                        )
+                        ls = data.get("livestream") if isinstance(data, dict) else None
+                        cats = (ls.get("categories") or []) if isinstance(ls, dict) else []
+                        if ls and ls.get("is_live") is not False and any(str(c.get("id") or "") == cat_id for c in cats):
+                            state.log(f"Priority streamer {p_user} is live in {cat_name}!")
+                            return {
+                                "username": data.get("slug") or p_user,
+                                "channel_id": data.get("id"),
+                                "campaign_id": str(entry["campaign"].get("id") or ""),
+                                "campaign_name": entry["name"],
+                                "is_campaign_channel": False,
+                                "expected_category_id": cat_id,
+                            }
+                    except Exception:
+                        pass
                 state.log(f"No Team streamers live, falling back to random {cat_name} streamer")
                 target = await _run_sync(self.client.get_random_stream, cat_id, self._get_excluded_streamers())
                 if target:
@@ -488,11 +501,33 @@ class Farmer:
         return None
 
     async def _find_followed_target(self, cookies):
-        """Fall back to a live channel from the user's Kick followed list."""
+        """Fall back to preferred streamers first, then any live followed channel."""
+        exclude_set = {u.lower() for u in self._get_excluded_streamers()}
+        for username in state.get_priorities():
+            if username.lower() in exclude_set:
+                continue
+            try:
+                data = await _run_sync(
+                    self.client._request,
+                    f"https://kick.com/api/v2/channels/{username}",
+                )
+                ls = data.get("livestream") if isinstance(data, dict) else None
+                if ls and ls.get("is_live") is not False:
+                    slug = data.get("slug") or username
+                    state.log(f"No drop campaigns live — watching preferred channel: {slug}")
+                    return {
+                        "username": slug,
+                        "channel_id": data.get("id"),
+                        "campaign_name": "Preferred Channel",
+                        "is_campaign_channel": False,
+                        "is_followed_fallback": True,
+                    }
+            except Exception:
+                pass
+
         live = await _run_sync(self.client.get_followed_channels, cookies.get("session_token"))
         if not live:
             return None
-        exclude_set = {u.lower() for u in self._get_excluded_streamers()}
         chosen = next((ch for ch in live if ch["username"].lower() not in exclude_set), live[0])
         cat = f" ({chosen['category_name']})" if chosen.get("category_name") else ""
         state.log(f"No drop campaigns live — watching followed channel: {chosen['username']}{cat}")

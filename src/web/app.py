@@ -381,9 +381,11 @@ def create_app():
                 return jsonify({"error": "Invalid username format"}), 400
             if data.get("enable", True):
                 state.add_priority(username)
+                if farmer.is_running and state.channel_type == "Followed":
+                    state.request_switch()
             else:
                 state.remove_priority(username)
-        return jsonify({"ok": True})
+        return jsonify({"ok": True, "priorities": state.get_priorities()})
 
     @app.route("/api/logs")
     def api_logs():
