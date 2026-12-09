@@ -474,8 +474,10 @@ class Farmer:
                     target["expected_category_id"] = cat_id
                     return target
 
-        # 5. Any campaign fallback
+        # 5. Any general campaign fallback (never pick random category streams for Team drops)
         for c in campaigns:
+            if c.get("channels"):
+                continue
             cat_id = str(c.get("category", {}).get("id", ""))
             if cat_id:
                 target = await _run_sync(self.client.get_random_stream, cat_id, self._get_excluded_streamers())
