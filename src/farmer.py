@@ -343,22 +343,34 @@ class Farmer:
                             })
                             self._settings_cache = None
                             if not new_queue:
-                                state.log("Campaign queue completed — returning to Target Games filter.")
+                                state.log("Campaign queue completed — looking for other campaigns...")
                         if new_queue:
-                            active_with_work = [by_id[new_queue[0]]]
+                            active_with_work = [by_id[cid] for cid in new_queue]
 
-                    if not active_with_work:
-                        active_with_work = [
+                    target = None
+                    for camp in active_with_work:
+                        target = await self._find_target_smart([camp], cookies, progress_data)
+                        if target:
+                            break
+
+                    if not target:
+                        target_game_campaigns = [
                             c for c in raw_campaigns
                             if config.matches_target_games(c.get("category")) and _has_work(c)
                         ]
+                        if target_game_campaigns:
+                            target = await self._find_target_smart(target_game_campaigns, cookies, progress_data)
 
-                    if not active_with_work:
-                        state.log("All rewards completed! Nothing to farm.")
-                        await asyncio.sleep(300)  # Check again in 5 min
-                        continue
+                    if not target:
+                        other_campaigns = [c for c in raw_campaigns if _has_work(c)]
+                        if other_campaigns:
+                            state.log("No matching/queued streams live — checking all other active campaigns...")
+                            target = await self._find_target_smart(other_campaigns, cookies, progress_data)
+                        elif not active_with_work:
+                            state.log("All active campaigns completed! Checking again in 60s...")
+                            await asyncio.sleep(60)
+                            continue
 
-                    target = await self._find_target_smart(active_with_work, cookies, progress_data)
                     if target:
                         # Start background claim checker
                         self._claim_task = asyncio.create_task(self._claim_checker(cookies))
@@ -449,27 +461,27 @@ class Farmer:
                     continue
 
         # 4. General fallback
-        if general:
-            cat_id = str(general[0]["campaign"].get("category", {}).get("id", ""))
-            cat_name = general[0]["campaign"].get("category", {}).get("name", "Unknown")
+        for entry in general:
+            cat_id = str(entry["campaign"].get("category", {}).get("id", ""))
+            cat_name = entry["campaign"].get("category", {}).get("name", "Unknown")
             if cat_id:
                 state.log(f"No Team streamers live, falling back to random {cat_name} streamer")
                 target = await _run_sync(self.client.get_random_stream, cat_id, self._get_excluded_streamers())
                 if target:
-                    target["campaign_id"] = str(general[0]["campaign"].get("id") or "")
-                    target["campaign_name"] = general[0]["name"]
+                    target["campaign_id"] = str(entry["campaign"].get("id") or "")
+                    target["campaign_name"] = entry["name"]
                     target["is_campaign_channel"] = False
                     target["expected_category_id"] = cat_id
                     return target
 
         # 5. Any campaign fallback
-        if campaigns:
-            cat_id = str(campaigns[0].get("category", {}).get("id", ""))
+        for c in campaigns:
+            cat_id = str(c.get("category", {}).get("id", ""))
             if cat_id:
                 target = await _run_sync(self.client.get_random_stream, cat_id, self._get_excluded_streamers())
                 if target:
-                    target["campaign_id"] = str(campaigns[0].get("id") or "")
-                    target["campaign_name"] = "Fallback"
+                    target["campaign_id"] = str(c.get("id") or "")
+                    target["campaign_name"] = c.get("name") or "Fallback"
                     target["is_campaign_channel"] = False
                     target["expected_category_id"] = cat_id
                     return target
@@ -566,7 +578,8 @@ class Farmer:
                         state.log(f"No progress on {self._active_streamer} for 5 min, switching streamer...")
                         state.request_switch()
 
-                for r in item.get("rewards", []):
+                rewards = item.get("rewards", [])
+                for r in rewards:
                     reward_id = r.get("reward_id") or r.get("id")
                     claimed = r.get("claimed", False)
 
@@ -600,16 +613,22 @@ class Farmer:
                                 r["claimed"] = True
                                 state.log(f"✓ Claimed reward successfully!")
                                 self._clear_claim_failure(reward_id)
-                                all_claimed = all(rw.get("claimed", False) for rw in item.get("rewards", []))
-                                if all_claimed:
-                                    state.log("All rewards claimed for this campaign! Switching to next...")
-                                    state.request_switch()
                             else:
                                 state.log(f"✗ Claim failed")
                                 self._save_claim_failure(reward_id)
                         except Exception as e:
                             logger.error(f"Claim error: {e}")
                             self._save_claim_failure(reward_id)
+
+                if (
+                    self._active_campaign_id
+                    and str(campaign_id) == str(self._active_campaign_id)
+                    and rewards
+                    and all(rw.get("claimed", False) for rw in rewards)
+                    and not state.switch_requested
+                ):
+                    state.log("All rewards claimed for this campaign! Switching to next...")
+                    state.request_switch()
 
         except Exception as e:
             logger.debug(f"Claim check error: {e}")
