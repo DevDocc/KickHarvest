@@ -20,7 +20,7 @@ async function loadLanguage(lang) {
     }
 }
 
-const state = { lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], target_games_raw: '', target_campaign_id: '', campaign_queue: [], profile: null, stats: null, sessionStartXp: null, followed: [], lastLogCount: 0, lastLogKey: '', lastFilterKey: '', lastChannelsKey: '', lastCampaignsKey: '', lastProfileKey: '', lastFollowedKey: '' };
+const state = { lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], target_games_raw: '', target_campaign_id: '', campaign_queue: [], skipped_campaigns: [], profile: null, stats: null, sessionStartXp: null, followed: [], lastLogCount: 0, lastLogKey: '', lastFilterKey: '', lastChannelsKey: '', lastCampaignsKey: '', lastProfileKey: '', lastFollowedKey: '' };
 const t = (key, r = {}) => { let s = i18n[state.lang]?.[key] || i18n.en[key] || key; Object.entries(r).forEach(([k,v]) => s = s.replaceAll(`{${k}}`, v)); return s; };
 
 function applyI18n() {
@@ -133,15 +133,18 @@ async function fetchStatus() {
         const d = await r.json();
         const prevCid = state.target_campaign_id;
         const prevQueue = (state.campaign_queue || []).join(',');
+        const prevSkipped = (state.skipped_campaigns || []).join(',');
         const prevCamp = state.farmer?.campaign || '';
         const prevGames = (state.target_games || []).join(',');
         state.farmer = d.farmer;  // 保存 farmer 状态
         state.target_games = d.target_games || [];
         state.target_campaign_id = d.target_campaign_id || '';
         state.campaign_queue = d.campaign_queue || (state.target_campaign_id ? [state.target_campaign_id] : []);
+        state.skipped_campaigns = d.skipped_campaigns || [];
         renderTargetFilter();
         const queueChanged = prevQueue !== state.campaign_queue.join(',');
-        if (prevCid !== state.target_campaign_id || queueChanged) renderInventory();
+        const skippedChanged = prevSkipped !== state.skipped_campaigns.join(',');
+        if (prevCid !== state.target_campaign_id || queueChanged || skippedChanged) renderInventory();
         if (
             Object.keys(state.campaigns).length &&
             (prevCid !== state.target_campaign_id ||
@@ -332,6 +335,26 @@ async function queueAction(action, campaignId = '', direction = '') {
             setTimeout(() => { fetchStatus(); fetchCampaigns(true); }, 800);
         }
     } catch (e) { console.warn('queueAction:', e); }
+}
+
+async function skipCampaign(campaignId, skip = true) {
+    try {
+        const r = await fetch('/api/skip_campaign', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({campaign_id: campaignId, skip}),
+        });
+        if (r.ok) {
+            const res = await r.json();
+            state.skipped_campaigns = res.skipped_campaigns || [];
+            state.campaign_queue = res.campaign_queue || [];
+            state.target_campaign_id = res.target_campaign_id || '';
+            renderTargetFilter();
+            renderInventory();
+            renderProgress();
+            setTimeout(() => { fetchStatus(); fetchCampaigns(true); }, 800);
+        }
+    } catch (e) { console.warn('skipCampaign:', e); }
 }
 
 function renderProfile() {
@@ -858,7 +881,8 @@ function renderInventory() {
     if (!filtered.length) { container.appendChild(el('p', {class:'empty-message'}, t('inv.no_match'))); return; }
 
     filtered.forEach(camp => {
-        const card = el('div', {class:'campaign-card'});
+        const isSkipped = (state.skipped_campaigns || []).includes(camp.id);
+        const card = el('div', {class:'campaign-card' + (isSkipped ? ' is-skipped' : '')});
 
         // Header
         const header = el('div', {class:'campaign-header'});
@@ -893,6 +917,15 @@ function renderInventory() {
                 };
                 btns.appendChild(qBtn);
             }
+            const skipBtn = el('button', {
+                class: 'mine-camp-btn' + (isSkipped ? ' skipped' : ''),
+                title: isSkipped ? 'Click to unskip' : 'Skip / ignore this campaign',
+            }, isSkipped ? 'Skipped' : 'Skip');
+            skipBtn.onclick = (e) => {
+                e.stopPropagation();
+                skipCampaign(camp.id, !isSkipped);
+            };
+            btns.appendChild(skipBtn);
             nameRow.appendChild(btns);
         }
         header.appendChild(nameRow);

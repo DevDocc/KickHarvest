@@ -1626,3 +1626,12 @@ header h1 {
     font-weight: 600;
     color: var(--text-primary);
 }
+
+.campaign-card.is-skipped {
+    opacity: 0.55;
+}
+
+.mine-camp-btn.skipped {
+    border-color: #f87171;
+    color: #f87171;
+}

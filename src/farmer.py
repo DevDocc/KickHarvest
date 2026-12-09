@@ -319,6 +319,9 @@ class Farmer:
                         continue
 
                     raw_campaigns = await self._get_campaigns(cookies)
+                    skipped_ids = set(config.get_skipped_campaigns())
+                    if skipped_ids and raw_campaigns:
+                        raw_campaigns = [c for c in raw_campaigns if str(c.get("id", "")) not in skipped_ids]
                     target = None
 
                     if raw_campaigns:

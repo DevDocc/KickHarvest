@@ -24,6 +24,7 @@ DEFAULT_SETTINGS = {
     "target_games": os.environ.get("TARGET_GAMES", ""),
     "target_campaign_id": "",
     "campaign_queue": [],
+    "skipped_campaigns": [],
 }
 
 SUPPORTED_LANGUAGES = (
@@ -218,6 +219,7 @@ def create_app():
             "priorities": state.get_priorities(),
             "ratings": state.get_ratings(),
             "stats": state.get_session_stats(),
+            "skipped_campaigns": config.get_skipped_campaigns(),
         })
 
     @app.route("/api/profile")
@@ -618,6 +620,44 @@ def create_app():
             elif new_head and _cookies_exist():
                 run_async(farmer.run())
         return jsonify({"ok": True, "campaign_queue": queue, "target_campaign_id": new_head})
+
+    @app.route("/api/skip_campaign", methods=["POST"])
+    def api_skip_campaign():
+        data = request.get_json(force=True)
+        cid = str(data.get("campaign_id") or "").strip()
+        if not cid:
+            return jsonify({"error": "campaign_id required"}), 400
+        skip = bool(data.get("skip", True))
+
+        current = load_settings()
+        skipped = config.get_skipped_campaigns()
+        queue = config.get_campaign_queue()
+
+        if skip:
+            if cid not in skipped:
+                skipped.append(cid)
+            if cid in queue:
+                queue = [q for q in queue if q != cid]
+        else:
+            skipped = [s for s in skipped if s != cid]
+
+        current["skipped_campaigns"] = skipped
+        current["campaign_queue"] = queue
+        current["target_campaign_id"] = queue[0] if queue else ""
+        try:
+            save_settings(current)
+        except Exception as e:
+            return jsonify({"error": f"Failed to save settings: {e}"}), 500
+        farmer._settings_cache = None
+
+        if skip and farmer.is_running and str(farmer._active_campaign_id or "") == cid:
+            state.request_switch()
+        return jsonify({
+            "ok": True,
+            "skipped_campaigns": skipped,
+            "campaign_queue": queue,
+            "target_campaign_id": current["target_campaign_id"],
+        })
 
     @app.route("/api/settings")
     def api_settings():

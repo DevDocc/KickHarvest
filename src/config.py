@@ -50,6 +50,20 @@ def get_campaign_queue():
     return [legacy] if legacy else []
 
 
+def get_skipped_campaigns():
+    """Return list of campaign IDs the user chose to skip/ignore."""
+    s = load_runtime_settings()
+    raw = s.get("skipped_campaigns")
+    if not isinstance(raw, list):
+        return []
+    seen = []
+    for cid in raw:
+        val = str(cid or "").strip()
+        if val and val not in seen:
+            seen.append(val)
+    return seen
+
+
 def save_runtime_settings_fields(updates):
     """Merge updates into settings.json safely."""
     s = load_runtime_settings()
