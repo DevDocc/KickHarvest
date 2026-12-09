@@ -146,6 +146,47 @@ class KickClient:
             logger.error(f"Failed to get random stream: {e}")
         return None
 
+    def get_followed_channels(self, session_token, max_pages=5):
+        """Return live channels from the user's Kick followed list."""
+        if not session_token:
+            return []
+        headers = {"Authorization": f"Bearer {session_token}"}
+        live_channels = []
+        seen_ids = set()
+        cursor = None
+        for _ in range(max_pages):
+            url = "https://kick.com/api/v2/channels/followed"
+            if cursor is not None:
+                url = f"{url}?cursor={cursor}"
+            try:
+                data = self._request(url, extra_headers=headers)
+            except Exception as e:
+                logger.warning(f"Failed to fetch followed channels: {e}")
+                break
+            if not isinstance(data, dict):
+                break
+            channels = data.get("channels") or []
+            for ch in channels:
+                if not isinstance(ch, dict) or not ch.get("is_live"):
+                    continue
+                slug = ch.get("channel_slug")
+                cid = ch.get("channel_id")
+                if not slug or not cid or cid in seen_ids:
+                    continue
+                seen_ids.add(cid)
+                live_channels.append({
+                    "username": slug,
+                    "channel_id": cid,
+                    "display_name": ch.get("user_username") or slug,
+                    "category_name": ch.get("category_name") or "",
+                    "category_slug": ch.get("category_slug") or "",
+                })
+            next_cursor = data.get("nextCursor")
+            if next_cursor is None or next_cursor == cursor or not channels:
+                break
+            cursor = next_cursor
+        return live_channels
+
     def get_ws_token(self, session_token):
         try:
             data = self._request(
@@ -177,7 +218,7 @@ class KickClient:
             logger.error(f"Failed to get channel info for {username}: {e}")
         return None
 
-    def is_stream_valid(self, username, expected_category_id=None):
+    def is_stream_valid(self, username, expected_category_id=None, ignore_target_games=False):
         """Return (True, None) if stream is live and still matches expected category/TARGET_GAMES."""
         from src import config
 
@@ -188,6 +229,9 @@ class KickClient:
         ls = data.get("livestream")
         if not isinstance(ls, dict) or ls.get("is_live") is False:
             return False, "went offline"
+
+        if ignore_target_games:
+            return True, None
 
         cats = ls.get("categories") or []
         targets = config.get_target_games()
@@ -200,7 +244,7 @@ class KickClient:
 
         return True, None
 
-    async def connect_ws(self, channel_id, token, username, livestream_id=None, expected_category_id=None):
+    async def connect_ws(self, channel_id, token, username, livestream_id=None, expected_category_id=None, ignore_target_games=False, max_duration=None):
         import websockets
         from src.state import state
 
@@ -234,10 +278,14 @@ class KickClient:
                 }))
 
                 counter = 0
-                last_user_event = time.time()
-                last_cat_check = time.time()
+                started_at = time.time()
+                last_user_event = started_at
+                last_cat_check = started_at
 
                 while not state.stop_signal and not state.switch_requested:
+                    if max_duration and (time.time() - started_at) >= max_duration:
+                        state.log(f"Re-checking drop campaigns after watching followed channel {username}...")
+                        break
                     counter += 1
 
                     # 交替发送 ping 和 handshake（模仿 kickautodrops）
@@ -276,7 +324,7 @@ class KickClient:
                             try:
                                 loop = asyncio.get_running_loop()
                                 valid, reason = await loop.run_in_executor(
-                                    None, self.is_stream_valid, username, expected_category_id
+                                    None, self.is_stream_valid, username, expected_category_id, ignore_target_games
                                 )
                                 if not valid:
                                     state.log(f"{username} {reason}, switching streamer...")

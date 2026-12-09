@@ -319,57 +319,55 @@ class Farmer:
                         continue
 
                     raw_campaigns = await self._get_campaigns(cookies)
-                    if not raw_campaigns:
-                        state.log("No active campaigns found. Retrying in 60s...")
-                        await asyncio.sleep(60)
-                        continue
-
-                    # Fetch progress data to determine actual completion status
-                    progress_data = await _run_sync(_get_progress, cookies, self.client)
-
-                    def _has_work(camp):
-                        cid = str(camp.get("id", ""))
-                        return any(not _is_reward_done(r, cid, progress_data) for r in camp.get("rewards", []))
-
-                    active_with_work = []
-                    queue = config.get_campaign_queue()
-                    if queue:
-                        by_id = {str(c.get("id", "")): c for c in raw_campaigns}
-                        new_queue = [cid for cid in queue if cid in by_id and _has_work(by_id[cid])]
-                        if new_queue != queue:
-                            config.save_runtime_settings_fields({
-                                "campaign_queue": new_queue,
-                                "target_campaign_id": new_queue[0] if new_queue else "",
-                            })
-                            self._settings_cache = None
-                            if not new_queue:
-                                state.log("Campaign queue completed — looking for other campaigns...")
-                        if new_queue:
-                            active_with_work = [by_id[cid] for cid in new_queue]
-
                     target = None
-                    for camp in active_with_work:
-                        target = await self._find_target_smart([camp], cookies, progress_data)
-                        if target:
-                            break
+
+                    if raw_campaigns:
+                        # Fetch progress data to determine actual completion status
+                        progress_data = await _run_sync(_get_progress, cookies, self.client)
+
+                        def _has_work(camp):
+                            cid = str(camp.get("id", ""))
+                            return any(not _is_reward_done(r, cid, progress_data) for r in camp.get("rewards", []))
+
+                        active_with_work = []
+                        queue = config.get_campaign_queue()
+                        if queue:
+                            by_id = {str(c.get("id", "")): c for c in raw_campaigns}
+                            new_queue = [cid for cid in queue if cid in by_id and _has_work(by_id[cid])]
+                            if new_queue != queue:
+                                config.save_runtime_settings_fields({
+                                    "campaign_queue": new_queue,
+                                    "target_campaign_id": new_queue[0] if new_queue else "",
+                                })
+                                self._settings_cache = None
+                                if not new_queue:
+                                    state.log("Campaign queue completed — looking for other campaigns...")
+                            if new_queue:
+                                active_with_work = [by_id[cid] for cid in new_queue]
+
+                        for camp in active_with_work:
+                            target = await self._find_target_smart([camp], cookies, progress_data)
+                            if target:
+                                break
+
+                        if not target:
+                            target_game_campaigns = [
+                                c for c in raw_campaigns
+                                if config.matches_target_games(c.get("category")) and _has_work(c)
+                            ]
+                            if target_game_campaigns:
+                                target = await self._find_target_smart(target_game_campaigns, cookies, progress_data)
+
+                        if not target:
+                            other_campaigns = [c for c in raw_campaigns if _has_work(c)]
+                            if other_campaigns:
+                                state.log("No matching/queued streams live — checking all other active campaigns...")
+                                target = await self._find_target_smart(other_campaigns, cookies, progress_data)
+                    else:
+                        state.log("No active campaigns found — checking followed channels...")
 
                     if not target:
-                        target_game_campaigns = [
-                            c for c in raw_campaigns
-                            if config.matches_target_games(c.get("category")) and _has_work(c)
-                        ]
-                        if target_game_campaigns:
-                            target = await self._find_target_smart(target_game_campaigns, cookies, progress_data)
-
-                    if not target:
-                        other_campaigns = [c for c in raw_campaigns if _has_work(c)]
-                        if other_campaigns:
-                            state.log("No matching/queued streams live — checking all other active campaigns...")
-                            target = await self._find_target_smart(other_campaigns, cookies, progress_data)
-                        elif not active_with_work:
-                            state.log("All active campaigns completed! Checking again in 60s...")
-                            await asyncio.sleep(60)
-                            continue
+                        target = await self._find_followed_target(cookies)
 
                     if target:
                         # Start background claim checker
@@ -489,13 +487,32 @@ class Farmer:
                     return target
         return None
 
+    async def _find_followed_target(self, cookies):
+        """Fall back to a live channel from the user's Kick followed list."""
+        live = await _run_sync(self.client.get_followed_channels, cookies.get("session_token"))
+        if not live:
+            return None
+        exclude_set = {u.lower() for u in self._get_excluded_streamers()}
+        chosen = next((ch for ch in live if ch["username"].lower() not in exclude_set), live[0])
+        cat = f" ({chosen['category_name']})" if chosen.get("category_name") else ""
+        state.log(f"No drop campaigns live — watching followed channel: {chosen['username']}{cat}")
+        return {
+            "username": chosen["username"],
+            "channel_id": chosen["channel_id"],
+            "campaign_name": "Followed Channel",
+            "is_campaign_channel": False,
+            "is_followed_fallback": True,
+        }
+
     async def _farm_stream(self, target, cookies):
         username = target["username"]
         is_campaign = target.get("is_campaign_channel", False)
+        is_followed = target.get("is_followed_fallback", False)
 
         campaign_name = target.get("campaign_name", "Unknown")
-        state.log(f"Farming: {username}" + (" [Campaign]" if is_campaign else " [Fallback]"))
-        state.set_streamer(username, "Campaign" if is_campaign else "Fallback", campaign_name)
+        tag = "Campaign" if is_campaign else ("Followed" if is_followed else "Fallback")
+        state.log(f"Farming: {username} [{tag}]")
+        state.set_streamer(username, tag, campaign_name)
 
         # Get channel info including livestream_id
         channel_info = await _run_sync(self.client.get_channel_info, username)
@@ -525,6 +542,8 @@ class Farmer:
                 username,
                 livestream_id,
                 expected_category_id=target.get("expected_category_id"),
+                ignore_target_games=is_followed,
+                max_duration=300 if is_followed else None,
             )
         finally:
             self._active_campaign_id = None
