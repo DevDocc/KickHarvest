@@ -373,7 +373,7 @@ header h1 {
 
 .channel-live-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto 86px;
+    grid-template-columns: minmax(0, 1fr) auto 105px;
     align-items: center;
     gap: 10px;
 }
@@ -1582,12 +1582,6 @@ header h1 {
     width: 16px;
     height: 16px;
     object-fit: contain;
-}
-.channel-live-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
 }
 .channel-live-badge {
     font-size: 11px;
