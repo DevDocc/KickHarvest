@@ -520,10 +520,8 @@ function renderChannels(priorities) {
     if (activeStreamer) {
         const liveDiv = el('div', {class:'channel-item watching online'});
         const row = el('div', {class:'channel-live-row'});
-        const left = el('div', {style:'display:flex;align-items:center;gap:8px;'});
-        left.appendChild(el('span', {class:'channel-name'}, '● ' + activeStreamer));
-        left.appendChild(makeStarRating(activeStreamer, ratings[activeStreamer.toLowerCase()] || 0));
-        row.appendChild(left);
+        row.appendChild(el('span', {class:'channel-name'}, '● ' + activeStreamer));
+        row.appendChild(makeStarRating(activeStreamer, ratings[activeStreamer.toLowerCase()] || 0));
         row.appendChild(el('span', {class:'channel-live-badge'}, t('main.channels.watching')));
         liveDiv.appendChild(row);
         if (activeCampaign) {
@@ -544,13 +542,11 @@ function renderChannels(priorities) {
         const r = ratings[lower] || 5;
         const div = el('div', {class: `channel-item ${isLive ? 'online' : ''}`});
         const row = el('div', {class:'channel-live-row'});
-        const left = el('div', {style:'display:flex;align-items:center;gap:8px;'});
-        left.appendChild(el('span', {class:'channel-name'}, (isLive ? '● ' : '') + (fMatch?.display_name || name)));
-        left.appendChild(makeStarRating(name, r));
-        row.appendChild(left);
-        if (isLive) {
-            row.appendChild(el('span', {class:'channel-live-badge'}, fMatch.viewer_count ? `${fMatch.viewer_count} viewers` : 'LIVE'));
-        }
+        row.appendChild(el('span', {class:'channel-name'}, (isLive ? '● ' : '') + (fMatch?.display_name || name)));
+        row.appendChild(makeStarRating(name, r));
+        row.appendChild(isLive
+            ? el('span', {class:'channel-live-badge'}, fMatch.viewer_count ? `${fMatch.viewer_count} viewers` : 'LIVE')
+            : el('span', {}));
         div.appendChild(row);
         if (isLive && fMatch?.category_name) {
             div.appendChild(el('div', {class:'channel-campaign-sub'}, fMatch.category_name));
@@ -566,14 +562,11 @@ function renderChannels(priorities) {
         const r = ratings[lower] || 0;
         const div = el('div', {class: `channel-item ${ch.is_live ? 'online' : 'offline'}`});
         const row = el('div', {class:'channel-live-row'});
-        const left = el('div', {style:'display:flex;align-items:center;gap:8px;'});
-        left.appendChild(el('span', {class:'channel-name'}, (ch.is_live ? '● ' : '') + (ch.display_name || slug)));
-        left.appendChild(makeStarRating(slug, r));
-        row.appendChild(left);
-        if (ch.is_live) {
-            const meta = ch.viewer_count ? `${ch.viewer_count} viewers` : 'LIVE';
-            row.appendChild(el('span', {class:'channel-live-badge'}, meta));
-        }
+        row.appendChild(el('span', {class:'channel-name'}, (ch.is_live ? '● ' : '') + (ch.display_name || slug)));
+        row.appendChild(makeStarRating(slug, r));
+        row.appendChild(ch.is_live
+            ? el('span', {class:'channel-live-badge'}, ch.viewer_count ? `${ch.viewer_count} viewers` : 'LIVE')
+            : el('span', {}));
         div.appendChild(row);
         if (ch.is_live && ch.category_name) {
             div.appendChild(el('div', {class:'channel-campaign-sub'}, ch.category_name));
@@ -1180,20 +1173,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 proxyTestBtn.textContent = t('set.actions.test_proxy');
             }
         });
-    }
-
-    // Preferred streamer add
-    const prioInput = document.getElementById('priority-streamer-input');
-    const prioAddBtn = document.getElementById('priority-streamer-add-btn');
-    if (prioAddBtn && prioInput) {
-        const submitPrio = () => {
-            const val = prioInput.value.trim();
-            if (!val) return;
-            setPriorityStreamer(val, true);
-            prioInput.value = '';
-        };
-        prioAddBtn.addEventListener('click', submitPrio);
-        prioInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitPrio(); });
     }
 
     // Refresh button
