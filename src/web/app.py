@@ -216,6 +216,7 @@ def create_app():
                 "campaign": state.current_campaign,
             },
             "priorities": state.get_priorities(),
+            "ratings": state.get_ratings(),
         })
 
     @app.route("/api/profile")
@@ -385,7 +386,23 @@ def create_app():
                     state.request_switch()
             else:
                 state.remove_priority(username)
-        return jsonify({"ok": True, "priorities": state.get_priorities()})
+        return jsonify({"ok": True, "priorities": state.get_priorities(), "ratings": state.get_ratings()})
+
+    @app.route("/api/set_rating", methods=["POST"])
+    def api_set_rating():
+        import re
+        data = request.get_json(force=True)
+        username = str(data.get("username") or "").strip()
+        try:
+            rating = int(data.get("rating", 0))
+        except (TypeError, ValueError):
+            return jsonify({"error": "Invalid rating"}), 400
+        if not username or not re.match(r'^[a-zA-Z0-9_-]{1,50}$', username):
+            return jsonify({"error": "Invalid username format"}), 400
+        state.set_rating(username, rating)
+        if farmer.is_running and rating > 0 and state.channel_type == "Followed":
+            state.request_switch()
+        return jsonify({"ok": True, "priorities": state.get_priorities(), "ratings": state.get_ratings()})
 
     @app.route("/api/logs")
     def api_logs():

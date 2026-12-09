@@ -376,6 +376,32 @@ header h1 {
     font-size: 14px;
 }
 
+.star-rating {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+}
+
+.star-btn {
+    background: none;
+    border: none;
+    padding: 0 1px;
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1;
+    color: var(--text-muted, #666);
+    transition: transform 0.1s, color 0.15s;
+}
+
+.star-btn:hover {
+    transform: scale(1.2);
+    color: #f5b942;
+}
+
+.star-btn.filled {
+    color: #f5b942;
+}
+
 /* ==================== Wanted Items ==================== */
 .wanted-items-list {
     display: flex;

@@ -161,6 +161,7 @@ async function fetchStatus() {
         cs.className = 'cookie-status ' + (d.authenticated ? 'valid' : 'invalid');
 
         // Channels
+        state.ratings = d.ratings || {};
         renderChannels(d.priorities || []);
 
         // Current streamer
@@ -463,15 +464,54 @@ async function setPriorityStreamer(username, enable = true) {
     } catch (e) { console.warn('setPriorityStreamer:', e); }
 }
 
+async function setStreamerRating(username, rating) {
+    const clean = (username || '').trim().toLowerCase();
+    if (!clean) return;
+    try {
+        const r = await fetch('/api/set_rating', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({username: clean, rating}),
+        });
+        if (r.ok) {
+            const d = await r.json();
+            state.ratings = d.ratings || {};
+            if (state.farmer) state.farmer.priorities = d.priorities || [];
+            renderChannels(d.priorities || []);
+            setTimeout(fetchStatus, 400);
+        }
+    } catch (e) { console.warn('setStreamerRating:', e); }
+}
+
+function makeStarRating(username, currentRating) {
+    const wrap = el('span', {class: 'star-rating', title: 'Priority: 5★ highest → 1★ lowest (click active star to clear)'});
+    for (let i = 1; i <= 5; i++) {
+        const filled = i <= currentRating;
+        const btn = el('button', {
+            class: 'star-btn' + (filled ? ' filled' : ''),
+            type: 'button',
+            title: filled && i === currentRating ? 'Clear rating' : `Rate ${i}★`,
+        }, filled ? '★' : '☆');
+        btn.onclick = (e) => {
+            e.stopPropagation();
+            const next = (i === currentRating) ? 0 : i;
+            setStreamerRating(username, next);
+        };
+        wrap.appendChild(btn);
+    }
+    return wrap;
+}
+
 // ==================== Render: Channels ====================
 function renderChannels(priorities) {
     const container = document.getElementById('channels-list');
     const activeStreamer = state.farmer?.current_streamer || '';
     const activeCampaign = state.farmer?.campaign || '';
     const followed = state.followed || [];
+    const ratings = state.ratings || {};
     const prioList = priorities || [];
-    const prioSet = new Set(prioList.map(p => p.toLowerCase()));
-    const key = `${state.lang}|${activeStreamer}|${activeCampaign}|${prioList.join(',')}|${state.lastFollowedKey}`;
+    const ratingsKey = Object.entries(ratings).sort().map(([k,v]) => `${k}:${v}`).join(',');
+    const key = `${state.lang}|${activeStreamer}|${activeCampaign}|${prioList.join(',')}|${ratingsKey}|${state.lastFollowedKey}`;
     if (key === state.lastChannelsKey) return;
     state.lastChannelsKey = key;
 
@@ -480,7 +520,10 @@ function renderChannels(priorities) {
     if (activeStreamer) {
         const liveDiv = el('div', {class:'channel-item watching online'});
         const row = el('div', {class:'channel-live-row'});
-        row.appendChild(el('span', {class:'channel-name'}, '● ' + activeStreamer));
+        const left = el('div', {style:'display:flex;align-items:center;gap:8px;'});
+        left.appendChild(el('span', {class:'channel-name'}, '● ' + activeStreamer));
+        left.appendChild(makeStarRating(activeStreamer, ratings[activeStreamer.toLowerCase()] || 0));
+        row.appendChild(left);
         row.appendChild(el('span', {class:'channel-live-badge'}, t('main.channels.watching')));
         liveDiv.appendChild(row);
         if (activeCampaign) {
@@ -493,19 +536,21 @@ function renderChannels(priorities) {
     if (activeStreamer) shown.add(activeStreamer.toLowerCase());
 
     prioList.forEach(name => {
-        if (shown.has(name.toLowerCase())) return;
-        shown.add(name.toLowerCase());
-        const fMatch = followed.find(c => (c.username || '').toLowerCase() === name.toLowerCase());
+        const lower = name.toLowerCase();
+        if (shown.has(lower)) return;
+        shown.add(lower);
+        const fMatch = followed.find(c => (c.username || '').toLowerCase() === lower);
         const isLive = fMatch ? !!fMatch.is_live : false;
+        const r = ratings[lower] || 5;
         const div = el('div', {class: `channel-item ${isLive ? 'online' : ''}`});
         const row = el('div', {class:'channel-live-row'});
-        row.appendChild(el('span', {class:'channel-name'}, (isLive ? '● ' : '★ ') + name));
-        const right = el('div', {style:'display:flex;align-items:center;gap:6px;'});
-        right.appendChild(el('span', {class:'channel-live-badge'}, isLive ? 'PREFERRED · LIVE' : 'PREFERRED'));
-        const rmBtn = el('button', {class:'queue-btn', type:'button', title:'Remove'}, '×');
-        rmBtn.onclick = (e) => { e.stopPropagation(); setPriorityStreamer(name, false); };
-        right.appendChild(rmBtn);
-        row.appendChild(right);
+        const left = el('div', {style:'display:flex;align-items:center;gap:8px;'});
+        left.appendChild(el('span', {class:'channel-name'}, (isLive ? '● ' : '') + (fMatch?.display_name || name)));
+        left.appendChild(makeStarRating(name, r));
+        row.appendChild(left);
+        if (isLive) {
+            row.appendChild(el('span', {class:'channel-live-badge'}, fMatch.viewer_count ? `${fMatch.viewer_count} viewers` : 'LIVE'));
+        }
         div.appendChild(row);
         if (isLive && fMatch?.category_name) {
             div.appendChild(el('div', {class:'channel-campaign-sub'}, fMatch.category_name));
@@ -515,21 +560,20 @@ function renderChannels(priorities) {
 
     followed.forEach(ch => {
         const slug = ch.username || '';
-        if (!slug || shown.has(slug.toLowerCase())) return;
-        shown.add(slug.toLowerCase());
-        const isPrio = prioSet.has(slug.toLowerCase());
+        const lower = slug.toLowerCase();
+        if (!slug || shown.has(lower)) return;
+        shown.add(lower);
+        const r = ratings[lower] || 0;
         const div = el('div', {class: `channel-item ${ch.is_live ? 'online' : 'offline'}`});
         const row = el('div', {class:'channel-live-row'});
-        row.appendChild(el('span', {class:'channel-name'}, (ch.is_live ? '● ' : '') + (ch.display_name || slug)));
-        const right = el('div', {style:'display:flex;align-items:center;gap:6px;'});
+        const left = el('div', {style:'display:flex;align-items:center;gap:8px;'});
+        left.appendChild(el('span', {class:'channel-name'}, (ch.is_live ? '● ' : '') + (ch.display_name || slug)));
+        left.appendChild(makeStarRating(slug, r));
+        row.appendChild(left);
         if (ch.is_live) {
             const meta = ch.viewer_count ? `${ch.viewer_count} viewers` : 'LIVE';
-            right.appendChild(el('span', {class:'channel-live-badge'}, meta));
+            row.appendChild(el('span', {class:'channel-live-badge'}, meta));
         }
-        const pinBtn = el('button', {class:'queue-btn', type:'button', title: isPrio ? 'Unpin' : 'Prefer'}, isPrio ? '★' : '☆');
-        pinBtn.onclick = (e) => { e.stopPropagation(); setPriorityStreamer(slug, !isPrio); };
-        right.appendChild(pinBtn);
-        row.appendChild(right);
         div.appendChild(row);
         if (ch.is_live && ch.category_name) {
             div.appendChild(el('div', {class:'channel-campaign-sub'}, ch.category_name));

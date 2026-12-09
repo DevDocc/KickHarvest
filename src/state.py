@@ -31,6 +31,7 @@ class AppState:
         self.channel_type = None
         self.logs = []
         self.priorities = []
+        self.ratings = {}
         self.campaigns = []
         self.network_error = None
         self._stop_event = threading.Event()
@@ -41,6 +42,16 @@ class AppState:
             try:
                 data = json.loads(STATE_FILE.read_text())
                 self.priorities = data.get("priorities", [])
+                raw_ratings = data.get("ratings") or {}
+                self.ratings = {
+                    str(k).lower(): max(1, min(5, int(v)))
+                    for k, v in raw_ratings.items()
+                    if isinstance(v, (int, float)) and int(v) > 0
+                }
+                for p in self.priorities:
+                    if p.lower() not in self.ratings:
+                        self.ratings[p.lower()] = 5
+                self.priorities.sort(key=lambda u: -self.ratings.get(u.lower(), 0))
                 self.logs = data.get("logs", [])[-100:]
             except Exception as e:
                 logging.warning(f"Failed to load state file: {e}")
@@ -62,17 +73,39 @@ class AppState:
             self.channel_type = channel_type
         self._schedule_save()
 
-    def add_priority(self, name: str):
+    def _sync_priorities_locked(self):
+        self.priorities = [u for u in self.priorities if u.lower() in self.ratings]
+        self.priorities.sort(key=lambda u: -self.ratings.get(u.lower(), 0))
+
+    def set_rating(self, name: str, rating: int):
+        clean = name.strip().lower()
+        if not clean:
+            return
+        r = max(0, min(5, int(rating)))
         with self._lock:
-            if name not in self.priorities:
-                self.priorities.append(name)
+            self.priorities = [u for u in self.priorities if u.lower() != clean]
+            if r > 0:
+                self.ratings[clean] = r
+                self.priorities.append(clean)
+            else:
+                self.ratings.pop(clean, None)
+            self._sync_priorities_locked()
+        self._schedule_save()
+
+    def add_priority(self, name: str):
+        clean = name.strip().lower()
+        if not clean:
+            return
+        with self._lock:
+            if clean not in self.ratings:
+                self.ratings[clean] = 5
+            if not any(u.lower() == clean for u in self.priorities):
+                self.priorities.append(clean)
+            self._sync_priorities_locked()
         self._schedule_save()
 
     def remove_priority(self, name: str):
-        with self._lock:
-            if name in self.priorities:
-                self.priorities.remove(name)
-        self._schedule_save()
+        self.set_rating(name, 0)
 
     def get_logs(self, n=50):
         """Thread-safe log snapshot."""
@@ -80,9 +113,14 @@ class AppState:
             return list(self.logs[-n:])
 
     def get_priorities(self):
-        """Thread-safe priority snapshot."""
+        """Thread-safe priority snapshot (sorted 5★ → 1★)."""
         with self._lock:
             return list(self.priorities)
+
+    def get_ratings(self):
+        """Thread-safe ratings map snapshot."""
+        with self._lock:
+            return dict(self.ratings)
 
     @property
     def stop_signal(self):
@@ -122,6 +160,7 @@ class AppState:
                 self._save_timer = None  # Reset timer so next _schedule_save creates a new one
                 data = {
                     "priorities": list(self.priorities),
+                    "ratings": dict(self.ratings),
                     "logs": list(self.logs),
                     "streamer": self.current_streamer,
                     "campaign": self.current_campaign,
