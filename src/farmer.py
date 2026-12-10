@@ -222,7 +222,7 @@ class Farmer:
         self._run_lock = asyncio.Lock()  # Prevent double-start race condition
         self._last_claim_check = 0
         self._claim_check_interval = 30
-        self._claim_fail_cooldown = 300  # 5 minutes cooldown after failure
+        self._claim_fail_cooldown = 1800  # 30 minutes cooldown after failure
         self._claim_failed_file = config.DATA_DIR / "claim_failed.json"
         self._claim_failed_rewards = self._load_claim_failures()
         self._claim_task = None
@@ -348,7 +348,9 @@ class Farmer:
                             if new_queue:
                                 active_with_work = [by_id[cid] for cid in new_queue]
 
+                        checked_ids = set()
                         for camp in active_with_work:
+                            checked_ids.add(str(camp.get("id", "")))
                             target = await self._find_target_smart([camp], cookies, progress_data)
                             if target:
                                 break
@@ -356,13 +358,19 @@ class Farmer:
                         if not target:
                             target_game_campaigns = [
                                 c for c in raw_campaigns
-                                if config.matches_target_games(c.get("category")) and _has_work(c)
+                                if str(c.get("id", "")) not in checked_ids
+                                and config.matches_target_games(c.get("category"))
+                                and _has_work(c)
                             ]
                             if target_game_campaigns:
+                                checked_ids.update(str(c.get("id", "")) for c in target_game_campaigns)
                                 target = await self._find_target_smart(target_game_campaigns, cookies, progress_data)
 
                         if not target:
-                            other_campaigns = [c for c in raw_campaigns if _has_work(c)]
+                            other_campaigns = [
+                                c for c in raw_campaigns
+                                if str(c.get("id", "")) not in checked_ids and _has_work(c)
+                            ]
                             if other_campaigns:
                                 state.log("No matching/queued streams live — checking all other active campaigns...")
                                 target = await self._find_target_smart(other_campaigns, cookies, progress_data)
@@ -616,9 +624,12 @@ class Farmer:
             )
 
             progress_list = [] if not data else (data if isinstance(data, list) else data.get("data", []))
+            skipped_ids = set(config.get_skipped_campaigns())
 
             for item in progress_list:
                 campaign_id = item.get("campaign_id") or item.get("id")
+                if campaign_id and str(campaign_id) in skipped_ids:
+                    continue
                 campaign_progress = item.get("progress_units", 0)
 
                 if (
