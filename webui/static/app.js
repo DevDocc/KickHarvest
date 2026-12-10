@@ -20,7 +20,7 @@ async function loadLanguage(lang) {
     }
 }
 
-const state = { lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], target_games_raw: '', target_campaign_id: '', campaign_queue: [], skipped_campaigns: [], profile: null, stats: null, sessionStartXp: null, followed: [], lastLogCount: 0, lastLogKey: '', lastFilterKey: '', lastChannelsKey: '', lastCampaignsKey: '', lastProfileKey: '', lastFollowedKey: '' };
+const state = { lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], target_games_raw: '', target_campaign_id: '', campaign_queue: [], skipped_campaigns: [], profile: null, stats: null, followed: [], lastLogCount: 0, lastLogKey: '', lastFilterKey: '', lastChannelsKey: '', lastCampaignsKey: '', lastProfileKey: '', lastFollowedKey: '' };
 const t = (key, r = {}) => { let s = i18n[state.lang]?.[key] || i18n.en[key] || key; Object.entries(r).forEach(([k,v]) => s = s.replaceAll(`{${k}}`, v)); return s; };
 
 function applyI18n() {
@@ -216,9 +216,6 @@ async function fetchProfile(force = false) {
         if (!force && key === state.lastProfileKey) return;
         state.lastProfileKey = key;
         state.profile = p;
-        if (state.sessionStartXp === null && typeof p.total_xp === 'number') {
-            state.sessionStartXp = p.total_xp;
-        }
         renderProfile();
         renderSessionStats();
     } catch (e) { console.warn('fetchProfile:', e); }
@@ -238,9 +235,7 @@ function renderSessionStats() {
     const box = document.getElementById('session-stats');
     if (!box) return;
     const st = state.stats || {};
-    const xpGained = (state.sessionStartXp !== null && typeof state.profile?.total_xp === 'number')
-        ? Math.max(0, state.profile.total_xp - state.sessionStartXp)
-        : 0;
+    const xpGained = st.xp_gained ?? 0;
     const items = [
         ['Claimed', String(st.drops_claimed ?? 0)],
         ['Watched', `${st.minutes_watched ?? 0}m`],

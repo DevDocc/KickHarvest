@@ -39,6 +39,8 @@ class AppState:
         self.streamer_started_at = None
         self.session_drops_claimed = 0
         self.session_minutes = 0
+        self.session_start_xp = None
+        self.current_total_xp = None
         self._stop_event = threading.Event()
         self._switch_event = threading.Event()
 
@@ -90,6 +92,13 @@ class AppState:
         with self._lock:
             self.session_minutes += 1
 
+    def update_total_xp(self, total_xp: int):
+        with self._lock:
+            val = int(total_xp or 0)
+            if self.session_start_xp is None:
+                self.session_start_xp = val
+            self.current_total_xp = val
+
     def get_session_stats(self):
         with self._lock:
             streamer_secs = (
@@ -97,9 +106,15 @@ class AppState:
                 if (self.current_streamer and self.streamer_started_at)
                 else 0
             )
+            xp_gained = (
+                max(0, self.current_total_xp - self.session_start_xp)
+                if (self.session_start_xp is not None and self.current_total_xp is not None)
+                else 0
+            )
             return {
                 "drops_claimed": self.session_drops_claimed,
                 "minutes_watched": self.session_minutes,
+                "xp_gained": xp_gained,
                 "streamer_seconds": max(0, streamer_secs),
                 "uptime_seconds": max(0, int(time.time() - self.session_start)),
             }

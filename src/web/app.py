@@ -250,6 +250,8 @@ def create_app():
         lvl = lvl_raw.get("data") if isinstance(lvl_raw.get("data"), dict) else lvl_raw
         if not isinstance(lvl, dict) or lvl.get("level") is None:
             return jsonify({"error": "Failed to fetch Kick level"}), 502
+        if lvl.get("total_xp") is not None:
+            state.update_total_xp(int(lvl.get("total_xp", 0)))
 
         badge = lvl.get("badge") if isinstance(lvl.get("badge"), dict) else {}
         badge_url = badge.get("animated_image_url") or badge.get("image_url") or ""

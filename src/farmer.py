@@ -694,6 +694,21 @@ class Farmer:
             logger.debug(f"Claim check error: {e}")
 
         await self._try_claim_daily_challenges(headers)
+        await self._refresh_session_xp(headers)
+
+    async def _refresh_session_xp(self, headers):
+        """Fetch current total_xp so backend session XP gained stays accurate."""
+        try:
+            data = await _run_sync(
+                self.client._request,
+                "https://web.kick.com/api/v1/gamification/user/level",
+                extra_headers=headers,
+            )
+            lvl = data.get("data") if isinstance(data, dict) and isinstance(data.get("data"), dict) else data
+            if isinstance(lvl, dict) and lvl.get("total_xp") is not None:
+                state.update_total_xp(int(lvl.get("total_xp", 0)))
+        except Exception:
+            pass
 
     async def _try_claim_daily_challenges(self, headers):
         """Auto-claim completed daily Kick challenges (Daily Reward, Sunset Reward Case, etc.)."""
