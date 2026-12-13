@@ -164,8 +164,11 @@ def _classify_campaigns(campaigns, progress_data=None):
     return specific, general
 
 
-def _post_request(url, headers, body, timeout=10, client=None):
+def _post_request(url, headers, body, timeout=10, client=None, return_status=False):
     """Make a POST request (using tls_client session when available, else http.client)."""
+    def _ret(data, status):
+        return (data, status) if return_status else data
+
     if client is not None and getattr(client, "session", None) is not None:
         try:
             req_headers = dict(headers)
@@ -175,12 +178,12 @@ def _post_request(url, headers, body, timeout=10, client=None):
             if 200 <= resp.status_code < 300:
                 if resp.text and resp.text.strip():
                     try:
-                        return resp.json()
+                        return _ret(resp.json(), resp.status_code)
                     except Exception:
-                        return {"ok": True}
-                return {"ok": True}
+                        return _ret({"ok": True}, resp.status_code)
+                return _ret({"ok": True}, resp.status_code)
             logger.warning(f"POST {url} returned {resp.status_code}: {resp.text[:200]}")
-            return None
+            return _ret(None, resp.status_code)
         except Exception as e:
             logger.warning(f"tls_client POST failed, falling back: {e}")
 
@@ -197,16 +200,16 @@ def _post_request(url, headers, body, timeout=10, client=None):
         if 200 <= resp.status < 300:
             if resp_body and resp_body.strip():
                 try:
-                    return json.loads(resp_body)
+                    return _ret(json.loads(resp_body), resp.status)
                 except Exception:
-                    return {"ok": True}
-            return {"ok": True}
+                    return _ret({"ok": True}, resp.status)
+            return _ret({"ok": True}, resp.status)
         else:
             logger.warning(f"POST {url} returned {resp.status}: {resp_body[:200]}")
-            return None
+            return _ret(None, resp.status)
     except Exception as e:
         logger.error(f"POST request failed: {e}")
-        return None
+        return _ret(None, 0)
     finally:
         if conn:
             try:
@@ -596,6 +599,25 @@ class Farmer:
             self._active_streamer = None
             state.set_streamer(None)
 
+    def _auto_skip_campaign(self, campaign_id):
+        """Persist an unclaimable campaign to skipped_campaigns and remove from queue."""
+        cid = str(campaign_id or "").strip()
+        if not cid:
+            return
+        skipped = config.get_skipped_campaigns()
+        if cid not in skipped:
+            skipped.append(cid)
+        queue = [q for q in config.get_campaign_queue() if q != cid]
+        config.save_runtime_settings_fields({
+            "skipped_campaigns": skipped,
+            "campaign_queue": queue,
+            "target_campaign_id": queue[0] if queue else "",
+        })
+        self._settings_cache = None
+        state.log(f"Auto-skipped unclaimable campaign {cid[:12]}... (account link/requirements not met)")
+        if self._active_campaign_id and str(self._active_campaign_id) == cid and not state.switch_requested:
+            state.request_switch()
+
     async def _try_claim_rewards(self, cookies):
         """Check progress and auto-claim completed rewards."""
         # Check if auto-claim is enabled (uses cached settings)
@@ -672,18 +694,22 @@ class Farmer:
                                 "campaign_id": campaign_id,
                                 "reward_id": reward_id,
                             })
-                            claim_data = await _run_sync(
+                            claim_data, status_code = await _run_sync(
                                 _post_request,
                                 "https://web.kick.com/api/v1/drops/claim",
                                 headers=claim_headers,
                                 body=claim_body,
                                 client=self.client,
+                                return_status=True,
                             )
                             if claim_data is not None:
                                 r["claimed"] = True
                                 state.record_claim()
                                 state.log(f"✓ Claimed reward successfully!")
                                 self._clear_claim_failure(reward_id)
+                            elif status_code == 400:
+                                self._auto_skip_campaign(campaign_id)
+                                break
                             else:
                                 state.log(f"✗ Claim failed")
                                 self._save_claim_failure(reward_id)
