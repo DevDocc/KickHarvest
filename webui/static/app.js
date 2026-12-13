@@ -710,20 +710,8 @@ function renderProgress() {
         const locked = state.campaigns[state.target_campaign_id];
         if (locked && locked.status === 'active') active = locked;
     }
-    if (!active && currentCampaign) {
+    if (!active && currentCampaign && currentCampaign !== 'Followed Channel' && currentCampaign !== 'Preferred Channel') {
         active = Object.values(state.campaigns).find(c => c.name === currentCampaign && c.status === 'active');
-    }
-    if (!active) {
-        const targets = state.target_games || [];
-        const skipped = state.skipped_campaigns || [];
-        const notDone = c => !skipped.includes(c.id) && !(
-            (c.rewards || []).length > 0 &&
-            c.rewards.every(r => r.claimed || (r.required_units > 0 && (c.progress_units || 0) >= r.required_units))
-        );
-        active = Object.values(state.campaigns).find(c =>
-            c.status === 'active' && notDone(c) &&
-            (!targets.length || targets.some(tg => (c.category?.name || '').toLowerCase().includes(tg)))
-        ) || Object.values(state.campaigns).find(c => c.status === 'active' && notDone(c));
     }
     const noDrop = document.getElementById('no-drop-message');
     const dropInfo = document.getElementById('drop-info');
