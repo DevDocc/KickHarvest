@@ -149,6 +149,7 @@ async function fetchStatus() {
             Object.keys(state.campaigns).length &&
             (prevCid !== state.target_campaign_id ||
              queueChanged ||
+             skippedChanged ||
              prevCamp !== (state.farmer?.campaign || '') ||
              prevGames !== state.target_games.join(','))
         ) {
@@ -714,11 +715,15 @@ function renderProgress() {
     }
     if (!active) {
         const targets = state.target_games || [];
-        const notClaimed = c => !((c.rewards || []).length > 0 && c.rewards.every(r => r.claimed));
+        const skipped = state.skipped_campaigns || [];
+        const notDone = c => !skipped.includes(c.id) && !(
+            (c.rewards || []).length > 0 &&
+            c.rewards.every(r => r.claimed || (r.required_units > 0 && (c.progress_units || 0) >= r.required_units))
+        );
         active = Object.values(state.campaigns).find(c =>
-            c.status === 'active' && notClaimed(c) &&
+            c.status === 'active' && notDone(c) &&
             (!targets.length || targets.some(tg => (c.category?.name || '').toLowerCase().includes(tg)))
-        ) || Object.values(state.campaigns).find(c => c.status === 'active' && notClaimed(c));
+        ) || Object.values(state.campaigns).find(c => c.status === 'active' && notDone(c));
     }
     const noDrop = document.getElementById('no-drop-message');
     const dropInfo = document.getElementById('drop-info');
@@ -781,7 +786,8 @@ function renderHomeCampaigns(activeId) {
     if (!list) return;
     list.innerHTML = '';
     const queue = state.campaign_queue || [];
-    const isUnclaimed = c => !((c.rewards || []).length > 0 && c.rewards.every(r => r.claimed));
+    const skipped = state.skipped_campaigns || [];
+    const isUnclaimed = c => !skipped.includes(c.id) && !((c.rewards || []).length > 0 && c.rewards.every(r => r.claimed));
 
     const queuedCamps = queue
         .map(cid => state.campaigns[cid])
