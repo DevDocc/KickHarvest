@@ -27,17 +27,19 @@ BASE_HEADERS = {
 
 
 class KickClient:
-    def __init__(self, proxy=None):
+    def __init__(self, proxy=None, data_dir=None):
         from src import config
+        self.data_dir = data_dir
         self.proxy = (
             proxy
             or os.environ.get("HTTPS_PROXY")
             or os.environ.get("HTTP_PROXY")
-            or config.load_runtime_settings().get("proxy")
+            or config.load_runtime_settings(data_dir).get("proxy")
             or None
         )
         self.headers = dict(BASE_HEADERS)
         self.cookie_header = None  # Full cookie header for direct auth
+        self.last_auth_error = False
         # 使用 tls_client 模拟 Chrome TLS 指纹
         self._init_session()
 
@@ -48,7 +50,7 @@ class KickClient:
             proxy
             or os.environ.get("HTTPS_PROXY")
             or os.environ.get("HTTP_PROXY")
-            or config.load_runtime_settings().get("proxy")
+            or config.load_runtime_settings(self.data_dir).get("proxy")
             or None
         )
         self._init_session()
@@ -82,7 +84,11 @@ class KickClient:
                     # 使用 tls_client（带 TLS 指纹）
                     resp = self.session.get(url, headers=headers, timeout_seconds=timeout)
                     if resp.status_code == 200:
+                        if extra_headers and "Authorization" in extra_headers:
+                            self.last_auth_error = False
                         return resp.json()
+                    if resp.status_code in (401, 403) and extra_headers and "Authorization" in extra_headers:
+                        self.last_auth_error = True
                     if resp.status_code in (429, 502, 503, 504) and attempt < retries - 1:
                         retry_after = int(resp.headers.get("Retry-After", 0))
                         wait = max(retry_after, 1 + attempt * 2)
@@ -105,7 +111,11 @@ class KickClient:
                     body = resp.read()
                     conn.close()
                     if resp.status == 200:
+                        if extra_headers and "Authorization" in extra_headers:
+                            self.last_auth_error = False
                         return json.loads(body)
+                    if resp.status in (401, 403) and extra_headers and "Authorization" in extra_headers:
+                        self.last_auth_error = True
                     if resp.status in (429, 502, 503, 504) and attempt < retries - 1:
                         wait = 1 + attempt * 2
                         logger.warning(f"HTTP {resp.status}, retrying in {wait}s: {url}")
@@ -146,7 +156,7 @@ class KickClient:
             logger.error(f"Failed to get random stream: {e}")
         return None
 
-    def get_followed_channels(self, session_token, max_pages=5, live_only=True):
+    def get_followed_channels(self, session_token, max_pages=10, live_only=True):
         """Return channels from the user's Kick followed list (live first)."""
         if not session_token:
             return []
@@ -240,19 +250,20 @@ class KickClient:
             return True, None
 
         cats = ls.get("categories") or []
-        targets = config.get_target_games()
+        targets = config.get_target_games(self.data_dir)
         if expected_category_id:
             cat_ok = any(str(c.get("id") or "") == str(expected_category_id) for c in cats)
-            if not cat_ok and not (targets and any(config.matches_target_games(c, targets) for c in cats)):
+            if not cat_ok and not (targets and any(config.matches_target_games(c, targets, self.data_dir) for c in cats)):
                 return False, "changed category"
-        elif targets and not any(config.matches_target_games(c, targets) for c in cats):
+        elif targets and not any(config.matches_target_games(c, targets, self.data_dir) for c in cats):
             return False, "left target game"
 
         return True, None
 
-    async def connect_ws(self, channel_id, token, username, livestream_id=None, expected_category_id=None, ignore_target_games=False, max_duration=None):
+    async def connect_ws(self, channel_id, token, username, livestream_id=None, expected_category_id=None, ignore_target_games=False, max_duration=None, state_obj=None):
         import websockets
-        from src.state import state
+        from src.state import state as default_state
+        st = state_obj or default_state
 
         # Use channel_id as fallback if livestream_id not provided
         if livestream_id is None:
@@ -288,9 +299,9 @@ class KickClient:
                 last_user_event = started_at
                 last_cat_check = started_at
 
-                while not state.stop_signal and not state.switch_requested:
+                while not st.stop_signal and not st.switch_requested:
                     if max_duration and (time.time() - started_at) >= max_duration:
-                        state.log(f"Re-checking drop campaigns after watching followed channel {username}...")
+                        st.log(f"Re-checking drop campaigns after watching followed channel {username}...")
                         break
                     counter += 1
 
@@ -323,7 +334,7 @@ class KickClient:
                             }},
                         }))
                         logger.info(f"Sent user_event for {username}")
-                        state.add_watch_minute()
+                        st.add_watch_minute()
                         last_user_event = now
 
                         if now - last_cat_check >= 120:
@@ -334,7 +345,7 @@ class KickClient:
                                     None, self.is_stream_valid, username, expected_category_id, ignore_target_games
                                 )
                                 if not valid:
-                                    state.log(f"{username} {reason}, switching streamer...")
+                                    st.log(f"{username} {reason}, switching streamer...")
                                     break
                             except Exception:
                                 pass
@@ -346,7 +357,7 @@ class KickClient:
                         # 等待剩余时间
                         wait_time = 60 - time_since_last
                         # 在等待期间继续发送 ping/handshake
-                        while wait_time > 0 and not state.stop_signal and not state.switch_requested:
+                        while wait_time > 0 and not st.stop_signal and not st.switch_requested:
                             chunk = min(wait_time, 1)
                             await asyncio.sleep(chunk)
                             wait_time -= chunk
@@ -357,7 +368,7 @@ class KickClient:
                         # 已经超过 60 秒，短暂延迟后继续
                         await asyncio.sleep(2)
 
-                if state.stop_signal:
+                if st.stop_signal:
                     logger.info("Stop signal received, disconnecting WS...")
         except Exception as e:
             logger.error(f"WS Error: {e}")

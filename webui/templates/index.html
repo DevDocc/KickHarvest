@@ -16,6 +16,8 @@
             <div class="header-top">
                 <h1 id="brand-home" class="brand-home">KickHarvest</h1>
                 <div class="header-controls">
+                    <div id="account-bar" class="account-bar"></div>
+                    <button id="header-toggle-btn" class="action-button header-toggle-btn" type="button">Pause</button>
                     <label for="language" class="language-selector">
                         <span data-i18n="header.language">Language:</span>
                         <select id="language">
@@ -183,6 +185,16 @@
                             </div>
                         </label>
                     </div>
+                </section>
+
+                <section class="settings-section">
+                    <h2>Accounts</h2>
+                    <p class="help-text">Add or remove Kick accounts. Select an account before uploading its cookies below.</p>
+                    <div class="proxy-row" style="margin-bottom: 10px;">
+                        <input type="text" id="new-account-input" placeholder="Account name" />
+                        <button id="add-account-btn" class="action-button primary" type="button">Add Account</button>
+                    </div>
+                    <div id="settings-accounts-list" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
                 </section>
 
                 <section class="settings-section">

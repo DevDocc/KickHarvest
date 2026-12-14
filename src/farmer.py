@@ -8,7 +8,9 @@ import http.client
 import ssl
 import concurrent.futures
 
-from src.state import state
+from pathlib import Path
+
+from src.state import state as default_state
 from src.client import KickClient
 from src import config
 from src.cookies import load_session_token, load_cookie_header
@@ -219,14 +221,18 @@ def _post_request(url, headers, body, timeout=10, client=None, return_status=Fal
 
 
 class Farmer:
-    def __init__(self):
-        self.client = KickClient()
+    def __init__(self, data_dir=None, state_obj=None):
+        self.data_dir = Path(data_dir) if data_dir else config.DATA_DIR
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.state = state_obj or default_state
+        self.settings_file = str(self.data_dir / "settings.json")
+        self.client = KickClient(data_dir=self.data_dir)
         self.is_running = False
         self._run_lock = asyncio.Lock()  # Prevent double-start race condition
         self._last_claim_check = 0
         self._claim_check_interval = 30
         self._claim_fail_cooldown = 1800  # 30 minutes cooldown after failure
-        self._claim_failed_file = config.DATA_DIR / "claim_failed.json"
+        self._claim_failed_file = self.data_dir / "claim_failed.json"
         self._claim_failed_rewards = self._load_claim_failures()
         self._claim_task = None
         self._settings_cache = None
@@ -258,7 +264,7 @@ class Farmer:
         if self._settings_cache is not None and now - self._settings_cache_time < max_age:
             return self._settings_cache
         try:
-            with open(SETTINGS_FILE, "r") as f:
+            with open(self.settings_file, "r") as f:
                 self._settings_cache = json.load(f)
                 self._settings_cache_time = now
         except Exception:
@@ -281,12 +287,19 @@ class Farmer:
         except Exception as e:
             logger.warning(f"Failed to update claim failure record: {e}")
 
+    async def _sleep_interruptible(self, seconds):
+        """Sleep up to `seconds` while breaking promptly on stop_signal."""
+        for _ in range(int(seconds)):
+            if self.state.stop_signal:
+                break
+            await asyncio.sleep(1)
+
     async def _claim_checker(self, cookies):
         """Background task to check and claim rewards while watching."""
-        while self.is_running and not state.stop_signal:
+        while self.is_running and not self.state.stop_signal:
             try:
                 await asyncio.sleep(self._claim_check_interval)
-                if self.is_running and not state.stop_signal:
+                if self.is_running and not self.state.stop_signal:
                     await self._try_claim_rewards(cookies)
             except asyncio.CancelledError:
                 break
@@ -294,6 +307,7 @@ class Farmer:
                 logger.debug(f"Claim checker error: {e}")
 
     async def run(self):
+        state = self.state
         # Guard against double-start with async lock
         if self._run_lock.locked():
             state.log("Farmer is already running.")
@@ -303,11 +317,14 @@ class Farmer:
                 state.log("Farmer is already running.")
                 return
             state.clear_stop()
-            self.is_running = True
+            state.clear_stop()
+        state.network_error = None
+        self.client.last_auth_error = False
+        self.is_running = True
         state.log("Farmer started for category: Auto (Smart Priority)")
 
         # Load cookie header for direct auth (bypasses Bearer token if available)
-        cookie_header = load_cookie_header()
+        cookie_header = load_cookie_header(self.data_dir)
         if cookie_header:
             self.client.cookie_header = cookie_header
             state.log("Loaded browser cookies for direct authentication.")
@@ -315,14 +332,14 @@ class Farmer:
         try:
             while not state.stop_signal:
                 try:
-                    cookies = load_cookies()
+                    cookies = load_cookies(self.data_dir)
                     if not cookies:
                         state.log("No cookies found. Waiting...")
-                        await asyncio.sleep(30)
+                        await self._sleep_interruptible(30)
                         continue
 
                     raw_campaigns = await self._get_campaigns(cookies)
-                    skipped_ids = set(config.get_skipped_campaigns())
+                    skipped_ids = set(config.get_skipped_campaigns(self.data_dir))
                     if skipped_ids and raw_campaigns:
                         raw_campaigns = [c for c in raw_campaigns if str(c.get("id", "")) not in skipped_ids]
                     target = None
@@ -330,13 +347,20 @@ class Farmer:
                     if raw_campaigns:
                         # Fetch progress data to determine actual completion status
                         progress_data = await _run_sync(_get_progress, cookies, self.client)
+                        if self.client.last_auth_error:
+                            if not state.network_error:
+                                state.network_error = "Kick session expired (401/403) — re-upload cookies.txt"
+                                state.log(state.network_error)
+                            await self._sleep_interruptible(60)
+                            continue
+                        state.network_error = None
 
                         def _has_work(camp):
                             cid = str(camp.get("id", ""))
                             return any(not _is_reward_done(r, cid, progress_data) for r in camp.get("rewards", []))
 
                         active_with_work = []
-                        queue = config.get_campaign_queue()
+                        queue = config.get_campaign_queue(self.data_dir)
                         if queue:
                             by_id = {str(c.get("id", "")): c for c in raw_campaigns}
                             new_queue = [cid for cid in queue if cid in by_id and _has_work(by_id[cid])]
@@ -344,7 +368,7 @@ class Farmer:
                                 config.save_runtime_settings_fields({
                                     "campaign_queue": new_queue,
                                     "target_campaign_id": new_queue[0] if new_queue else "",
-                                })
+                                }, self.data_dir)
                                 self._settings_cache = None
                                 if not new_queue:
                                     state.log("Campaign queue completed — looking for other campaigns...")
@@ -362,7 +386,7 @@ class Farmer:
                             target_game_campaigns = [
                                 c for c in raw_campaigns
                                 if str(c.get("id", "")) not in checked_ids
-                                and config.matches_target_games(c.get("category"))
+                                and config.matches_target_games(c.get("category"), data_dir=self.data_dir)
                                 and _has_work(c)
                             ]
                             if target_game_campaigns:
@@ -400,11 +424,11 @@ class Farmer:
                             self._claim_task = None
                     else:
                         state.log("No suitable streamers found. Retrying in 60s...")
-                        await asyncio.sleep(60)
+                        await self._sleep_interruptible(60)
                 except Exception as e:
                     logger.exception("Error in farmer main loop iteration")
                     state.log(f"Iteration error: {e}, retrying in 60s...")
-                    await asyncio.sleep(60)
+                    await self._sleep_interruptible(60)
         except Exception as e:
             logger.exception("Farmer crashed")
             state.log(f"Fatal error: {e}")
@@ -433,6 +457,7 @@ class Farmer:
 
     async def _find_target_smart(self, campaigns, cookies, progress_data=None):
         """Priority/Followed-first within eligible campaign → Team streamers → General random."""
+        state = self.state
         priorities = [p.lower() for p in state.get_priorities()]
         priority_set = set(priorities)
 
@@ -516,6 +541,7 @@ class Farmer:
 
     async def _find_followed_target(self, cookies):
         """Fall back to preferred streamers first, then any live followed channel."""
+        state = self.state
         exclude_set = {u.lower() for u in self._get_excluded_streamers()}
         for username in state.get_priorities():
             if username.lower() in exclude_set:
@@ -554,6 +580,7 @@ class Farmer:
         }
 
     async def _farm_stream(self, target, cookies):
+        state = self.state
         username = target["username"]
         is_campaign = target.get("is_campaign_channel", False)
         is_followed = target.get("is_followed_fallback", False)
@@ -575,10 +602,15 @@ class Farmer:
 
         token = await _run_sync(self.client.get_ws_token, cookies.get("session_token"))
         if not token:
-            state.log("Failed to get connection token.")
-            await asyncio.sleep(30)
+            if self.client.last_auth_error:
+                state.network_error = "Kick session expired (401/403) — re-upload cookies.txt"
+                state.log(state.network_error)
+            else:
+                state.log("Failed to get connection token.")
+            await self._sleep_interruptible(30)
             state.set_streamer(None)
             return
+        state.network_error = None
 
         self._active_campaign_id = target.get("campaign_id") or None
         self._active_streamer = username
@@ -593,6 +625,7 @@ class Farmer:
                 expected_category_id=target.get("expected_category_id"),
                 ignore_target_games=is_followed,
                 max_duration=300 if is_followed else None,
+                state_obj=state,
             )
         finally:
             self._active_campaign_id = None
@@ -601,18 +634,19 @@ class Farmer:
 
     def _auto_skip_campaign(self, campaign_id):
         """Persist an unclaimable campaign to skipped_campaigns and remove from queue."""
+        state = self.state
         cid = str(campaign_id or "").strip()
         if not cid:
             return
-        skipped = config.get_skipped_campaigns()
+        skipped = config.get_skipped_campaigns(self.data_dir)
         if cid not in skipped:
             skipped.append(cid)
-        queue = [q for q in config.get_campaign_queue() if q != cid]
+        queue = [q for q in config.get_campaign_queue(self.data_dir) if q != cid]
         config.save_runtime_settings_fields({
             "skipped_campaigns": skipped,
             "campaign_queue": queue,
             "target_campaign_id": queue[0] if queue else "",
-        })
+        }, self.data_dir)
         self._settings_cache = None
         state.log(f"Auto-skipped unclaimable campaign {cid[:12]}... (account link/requirements not met)")
         if self._active_campaign_id and str(self._active_campaign_id) == cid and not state.switch_requested:
@@ -620,6 +654,7 @@ class Farmer:
 
     async def _try_claim_rewards(self, cookies):
         """Check progress and auto-claim completed rewards."""
+        state = self.state
         # Check if auto-claim is enabled (uses cached settings)
         settings = self._get_settings()
         if not settings.get("auto_claim", True):
@@ -646,7 +681,7 @@ class Farmer:
             )
 
             progress_list = [] if not data else (data if isinstance(data, list) else data.get("data", []))
-            skipped_ids = set(config.get_skipped_campaigns())
+            skipped_ids = set(config.get_skipped_campaigns(self.data_dir))
 
             for item in progress_list:
                 campaign_id = item.get("campaign_id") or item.get("id")
@@ -743,12 +778,13 @@ class Farmer:
             )
             lvl = data.get("data") if isinstance(data, dict) and isinstance(data.get("data"), dict) else data
             if isinstance(lvl, dict) and lvl.get("total_xp") is not None:
-                state.update_total_xp(int(lvl.get("total_xp", 0)))
+                self.state.update_total_xp(int(lvl.get("total_xp", 0)))
         except Exception:
             pass
 
     async def _try_claim_daily_challenges(self, headers):
         """Auto-claim completed daily Kick challenges (Daily Reward, Sunset Reward Case, etc.)."""
+        state = self.state
         try:
             data = await _run_sync(
                 self.client._request,

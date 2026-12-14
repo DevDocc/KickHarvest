@@ -23,7 +23,9 @@ logging.basicConfig(
 logger = logging.getLogger("kick_miner")
 
 class AppState:
-    def __init__(self):
+    def __init__(self, state_file=None, log_prefix=""):
+        self._state_file = state_file or STATE_FILE
+        self._log_prefix = log_prefix
         self._lock = threading.Lock()
         self._save_timer = None
         self.farming = False
@@ -45,9 +47,9 @@ class AppState:
         self._switch_event = threading.Event()
 
         # 加载初始状态
-        if STATE_FILE.exists():
+        if self._state_file.exists():
             try:
-                data = json.loads(STATE_FILE.read_text())
+                data = json.loads(self._state_file.read_text())
                 self.priorities = data.get("priorities", [])
                 raw_ratings = data.get("ratings") or {}
                 self.ratings = {
@@ -70,7 +72,7 @@ class AppState:
             self.logs.append(line)
             if len(self.logs) > 200:
                 self.logs = self.logs[-100:]
-        logger.info(msg)
+        logger.info(f"{self._log_prefix}{msg}" if self._log_prefix else msg)
         self._schedule_save()
 
     def set_streamer(self, name, channel_type=None, campaign_name=None):
@@ -213,7 +215,8 @@ class AppState:
                     "channel_type": self.channel_type
                 }
                 # Write file inside lock to prevent race condition
-                STATE_FILE.write_text(json.dumps(data, indent=2))
+                self._state_file.parent.mkdir(parents=True, exist_ok=True)
+                self._state_file.write_text(json.dumps(data, indent=2))
         except Exception as e:
             logger.error(f"Failed to save state: {e}")
 

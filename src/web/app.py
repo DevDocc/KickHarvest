@@ -8,8 +8,8 @@ import http.client
 from datetime import datetime, timezone
 from flask import Flask, jsonify, request, render_template, Response
 
-from src.state import state
-from src.farmer import farmer, _classify_campaigns
+from src.accounts import account_manager
+from src.farmer import _classify_campaigns
 from src import config
 from src.cookies import get_token_string, cookies_exist, validate_netscape_cookies
 
@@ -75,11 +75,16 @@ def _kick_api(method, path, token, body=None):
                 pass
 
 
-def load_settings():
+def _settings_file(data_dir=None):
+    return str((data_dir / "settings.json") if data_dir else (config.DATA_DIR / "settings.json"))
+
+
+def load_settings(data_dir=None):
     s = dict(DEFAULT_SETTINGS)
-    if os.path.exists(SETTINGS_FILE):
+    sf = _settings_file(data_dir)
+    if os.path.exists(sf):
         try:
-            with open(SETTINGS_FILE) as f:
+            with open(sf) as f:
                 s.update(json.load(f))
         except Exception:
             pass
@@ -102,9 +107,9 @@ def _atomic_write_text(path, content, mode=None):
     os.replace(tmp_path, target)
 
 
-def save_settings(settings):
+def save_settings(settings, data_dir=None):
     try:
-        _atomic_write_text(SETTINGS_FILE, json.dumps(settings, indent=4, ensure_ascii=False))
+        _atomic_write_text(_settings_file(data_dir), json.dumps(settings, indent=4, ensure_ascii=False))
     except Exception as e:
         logging.error(f"Failed to save settings: {e}")
         raise
@@ -141,14 +146,20 @@ def create_app():
     def run_async(coro):
         return asyncio.run_coroutine_threadsafe(coro, farmer_loop)
 
+    def _ctx(payload=None):
+        name = request.args.get("account")
+        if not name and isinstance(payload, dict):
+            name = payload.get("account")
+        return account_manager.get(name)
+
     def auto_start():
         import time; time.sleep(2)
-        if _cookies_exist() and not farmer.is_running:
-            state.log("Auto-starting farmer (cookies detected)...")
-            # Double-check is_running inside the event loop to prevent double-start
-            run_async(farmer.run())
-        elif not _cookies_exist():
-            state.log("No cookies found. Farmer idle. Use web UI to configure.")
+        for ctx in account_manager.accounts.values():
+            if _cookies_exist(ctx.data_dir) and ctx.auto_start and not ctx.farmer.is_running:
+                ctx.state.log("Auto-starting farmer (cookies detected)...")
+                run_async(ctx.farmer.run())
+            elif not _cookies_exist(ctx.data_dir):
+                ctx.state.log("No cookies found. Farmer idle. Use web UI to configure.")
 
     threading.Thread(target=auto_start, daemon=True).start()
 
@@ -156,25 +167,55 @@ def create_app():
 
     @app.route("/")
     def index():
-        running = farmer.is_running
-        if running and state.current_streamer:
+        ctx = _ctx()
+        running = ctx.farmer.is_running
+        if running and ctx.state.current_streamer:
             action = "farming"
         elif running:
             action = "waiting"
         else:
             action = "idle"
-        current_lang = load_settings().get("language", "en")
+        current_lang = load_settings(ctx.data_dir).get("language", "en")
         if current_lang not in SUPPORTED_LANG_CODES:
             current_lang = "en"
         return render_template("index.html",
             farmer_running=running,
             farmer_action=action,
-            authenticated=_cookies_exist(),
-            current_streamer=state.current_streamer or "",
+            authenticated=_cookies_exist(ctx.data_dir),
+            current_streamer=ctx.state.current_streamer or "",
             asset_v=asset_version,
             languages=SUPPORTED_LANGUAGES,
             current_lang=current_lang,
         )
+
+    @app.route("/api/accounts", methods=["GET", "POST"])
+    def api_accounts():
+        if request.method == "GET":
+            return jsonify({
+                "active_account": account_manager.active_account,
+                "accounts": account_manager.list_summaries(),
+            })
+        data = request.get_json(force=True)
+        action = str(data.get("action") or "").strip().lower()
+        name = str(data.get("name") or "").strip()
+        if action == "select":
+            ctx = account_manager.set_active(name)
+            if not ctx:
+                return jsonify({"error": "Account not found"}), 404
+        elif action == "add":
+            ctx = account_manager.add_account(name)
+            if not ctx:
+                return jsonify({"error": "Invalid account name"}), 400
+        elif action == "delete":
+            if not account_manager.delete_account(name):
+                return jsonify({"error": "Cannot delete account"}), 400
+        else:
+            return jsonify({"error": "Invalid action"}), 400
+        return jsonify({
+            "ok": True,
+            "active_account": account_manager.active_account,
+            "accounts": account_manager.list_summaries(),
+        })
 
     @app.route("/api/health")
     def api_health():
@@ -192,39 +233,44 @@ def create_app():
 
     @app.route("/api/status")
     def api_status():
-        if farmer.is_running and state.current_streamer:
+        ctx = _ctx()
+        if ctx.farmer.is_running and ctx.state.current_streamer:
             action = "Farming"
             status = "RUNNING"
-        elif farmer.is_running:
+        elif ctx.farmer.is_running:
             action = "Waiting"
             status = "RUNNING"
         else:
             action = "Idle"
             status = "STOPPED"
-        queue = config.get_campaign_queue()
+        queue = config.get_campaign_queue(ctx.data_dir)
         return jsonify({
-            "authenticated": _cookies_exist(),
-            "target_games": config.get_target_games(),
+            "account": ctx.name,
+            "active_account": account_manager.active_account,
+            "accounts": account_manager.list_summaries(),
+            "authenticated": _cookies_exist(ctx.data_dir),
+            "target_games": config.get_target_games(ctx.data_dir),
             "target_campaign_id": queue[0] if queue else "",
             "campaign_queue": queue,
-            "streamers": state.get_priorities(),
+            "streamers": ctx.state.get_priorities(),
             "farmer": {
                 "status": status,
-                "logs": state.get_logs(50),
-                "current_streamer": state.current_streamer,
+                "logs": ctx.state.get_logs(50),
+                "current_streamer": ctx.state.current_streamer,
                 "current_action": action,
-                "network_error": state.network_error,
-                "campaign": state.current_campaign,
+                "network_error": ctx.state.network_error,
+                "campaign": ctx.state.current_campaign,
             },
-            "priorities": state.get_priorities(),
-            "ratings": state.get_ratings(),
-            "stats": state.get_session_stats(),
-            "skipped_campaigns": config.get_skipped_campaigns(),
+            "priorities": ctx.state.get_priorities(),
+            "ratings": ctx.state.get_ratings(),
+            "stats": ctx.state.get_session_stats(),
+            "skipped_campaigns": config.get_skipped_campaigns(ctx.data_dir),
         })
 
     @app.route("/api/profile")
     def api_profile():
-        token = _read_session_token()
+        ctx = _ctx()
+        token = _read_session_token(ctx.data_dir)
         if not token:
             return jsonify({"error": "No session_token found"}), 401
 
@@ -232,7 +278,7 @@ def create_app():
 
         def _fetch_kick(path, host="web.kick.com"):
             try:
-                data = farmer.client._request(f"https://{host}{path}", extra_headers=auth_headers)
+                data = ctx.farmer.client._request(f"https://{host}{path}", extra_headers=auth_headers)
                 if isinstance(data, dict):
                     return data
             except Exception:
@@ -251,7 +297,7 @@ def create_app():
         if not isinstance(lvl, dict) or lvl.get("level") is None:
             return jsonify({"error": "Failed to fetch Kick level"}), 502
         if lvl.get("total_xp") is not None:
-            state.update_total_xp(int(lvl.get("total_xp", 0)))
+            ctx.state.update_total_xp(int(lvl.get("total_xp", 0)))
 
         badge = lvl.get("badge") if isinstance(lvl.get("badge"), dict) else {}
         badge_url = badge.get("animated_image_url") or badge.get("image_url") or ""
@@ -312,18 +358,20 @@ def create_app():
 
     @app.route("/api/followed")
     def api_followed():
-        token = _read_session_token()
+        ctx = _ctx()
+        token = _read_session_token(ctx.data_dir)
         if not token:
             return jsonify({"channels": []})
-        channels = farmer.client.get_followed_channels(token, live_only=False)
+        channels = ctx.farmer.client.get_followed_channels(token, live_only=False)
         return jsonify({"channels": channels})
 
     @app.route("/api/claim_challenge", methods=["POST"])
     def api_claim_challenge():
-        token = _read_session_token()
+        data = request.get_json(force=True)
+        ctx = _ctx(data)
+        token = _read_session_token(ctx.data_dir)
         if not token:
             return jsonify({"error": "No session_token found"}), 401
-        data = request.get_json(force=True)
         cid = str(data.get("challenge_id") or "").strip()
         if not cid:
             return jsonify({"error": "challenge_id required"}), 400
@@ -338,38 +386,47 @@ def create_app():
     @app.route("/api/select", methods=["POST"])
     def api_select():
         data = request.get_json(force=True)
-        if not _cookies_exist():
+        ctx = _ctx(data)
+        if not _cookies_exist(ctx.data_dir):
             return jsonify({"ok": False, "msg": "Cookies missing"}), 400
-        run_async(farmer.run())
+        account_manager.set_auto_start(ctx.name, True)
+        run_async(ctx.farmer.run())
         return jsonify({"ok": True})
 
     @app.route("/api/start", methods=["POST"])
     def api_start():
-        if farmer.is_running:
-            return jsonify({"error": "already running"}), 400
-        run_async(farmer.run())
-        # Wait briefly to check if farmer started successfully
+        data = request.get_json(silent=True) or {}
+        ctx = _ctx(data)
+        account_manager.set_auto_start(ctx.name, True)
+        if ctx.farmer.is_running:
+            return jsonify({"ok": True})
+        run_async(ctx.farmer.run())
         import time; time.sleep(0.5)
-        if farmer.is_running:
+        if ctx.farmer.is_running:
             return jsonify({"ok": True})
         return jsonify({"error": "Farmer failed to start"}), 500
 
     @app.route("/api/stop_farmer", methods=["POST"])
     def api_stop_farmer():
-        state.request_stop()
+        data = request.get_json(silent=True) or {}
+        ctx = _ctx(data)
+        account_manager.set_auto_start(ctx.name, False)
+        ctx.state.request_stop()
         return jsonify({"ok": True})
 
     @app.route("/api/save_cookies", methods=["POST"])
     def api_save_cookies():
         data = request.get_json(force=True)
+        ctx = _ctx(data)
         content = data.get("content", "{}")
         try:
             parsed = json.loads(content)
             if not parsed.get("session_token"):
                 return jsonify({"error": "Missing session_token in cookies"}), 400
-            config.COOKIES_FILE.write_text(content)
-            if not farmer.is_running:
-                run_async(farmer.run())
+            (ctx.data_dir / "cookies.json").write_text(content)
+            account_manager.set_auto_start(ctx.name, True)
+            if not ctx.farmer.is_running:
+                run_async(ctx.farmer.run())
             return jsonify({"ok": True})
         except json.JSONDecodeError:
             return jsonify({"error": "Invalid JSON"}), 400
@@ -380,23 +437,24 @@ def create_app():
     def api_set_priority():
         import re
         data = request.get_json(force=True)
+        ctx = _ctx(data)
         username = data.get("username", "").strip()
         if username:
-            # Validate username format (alphanumeric, underscores, hyphens, max 50 chars)
             if not re.match(r'^[a-zA-Z0-9_-]{1,50}$', username):
                 return jsonify({"error": "Invalid username format"}), 400
             if data.get("enable", True):
-                state.add_priority(username)
-                if farmer.is_running and state.channel_type == "Followed":
-                    state.request_switch()
+                ctx.state.add_priority(username)
+                if ctx.farmer.is_running and ctx.state.channel_type == "Followed":
+                    ctx.state.request_switch()
             else:
-                state.remove_priority(username)
-        return jsonify({"ok": True, "priorities": state.get_priorities(), "ratings": state.get_ratings()})
+                ctx.state.remove_priority(username)
+        return jsonify({"ok": True, "priorities": ctx.state.get_priorities(), "ratings": ctx.state.get_ratings()})
 
     @app.route("/api/set_rating", methods=["POST"])
     def api_set_rating():
         import re
         data = request.get_json(force=True)
+        ctx = _ctx(data)
         username = str(data.get("username") or "").strip()
         try:
             rating = int(data.get("rating", 0))
@@ -404,18 +462,20 @@ def create_app():
             return jsonify({"error": "Invalid rating"}), 400
         if not username or not re.match(r'^[a-zA-Z0-9_-]{1,50}$', username):
             return jsonify({"error": "Invalid username format"}), 400
-        state.set_rating(username, rating)
-        if farmer.is_running and rating > 0 and state.channel_type == "Followed":
-            state.request_switch()
-        return jsonify({"ok": True, "priorities": state.get_priorities(), "ratings": state.get_ratings()})
+        ctx.state.set_rating(username, rating)
+        if ctx.farmer.is_running and rating > 0 and ctx.state.channel_type == "Followed":
+            ctx.state.request_switch()
+        return jsonify({"ok": True, "priorities": ctx.state.get_priorities(), "ratings": ctx.state.get_ratings()})
 
     @app.route("/api/logs")
     def api_logs():
-        return jsonify({"logs": state.get_logs(100)})
+        ctx = _ctx()
+        return jsonify({"logs": ctx.state.get_logs(100)})
 
     @app.route("/api/campaigns")
     def api_campaigns():
-        token = _read_session_token()
+        ctx = _ctx()
+        token = _read_session_token(ctx.data_dir)
         if not token:
             return jsonify({"error": "No session_token found"}), 401
 
@@ -561,9 +621,10 @@ def create_app():
     @app.route("/api/mine_campaign", methods=["POST"])
     def api_mine_campaign():
         data = request.get_json(force=True)
+        ctx = _ctx(data)
         cid = str(data.get("campaign_id") or "").strip()
-        current = load_settings()
-        queue = config.get_campaign_queue()
+        current = load_settings(ctx.data_dir)
+        queue = config.get_campaign_queue(ctx.data_dir)
         if cid:
             queue = [cid] + [q for q in queue if q != cid]
         else:
@@ -571,25 +632,26 @@ def create_app():
         current["campaign_queue"] = queue
         current["target_campaign_id"] = queue[0] if queue else ""
         try:
-            save_settings(current)
+            save_settings(current, ctx.data_dir)
         except Exception as e:
             return jsonify({"error": f"Failed to save settings: {e}"}), 500
 
-        if farmer.is_running:
-            state.request_switch()
-        elif _cookies_exist():
-            run_async(farmer.run())
+        if ctx.farmer.is_running:
+            ctx.state.request_switch()
+        elif _cookies_exist(ctx.data_dir) and ctx.auto_start:
+            run_async(ctx.farmer.run())
         return jsonify({"ok": True, "target_campaign_id": current["target_campaign_id"], "campaign_queue": queue})
 
     @app.route("/api/queue", methods=["POST"])
     def api_queue():
         data = request.get_json(force=True)
+        ctx = _ctx(data)
         action = str(data.get("action") or "").strip().lower()
         cid = str(data.get("campaign_id") or "").strip()
         direction = str(data.get("direction") or "").strip().lower()
 
-        current = load_settings()
-        queue = config.get_campaign_queue()
+        current = load_settings(ctx.data_dir)
+        queue = config.get_campaign_queue(ctx.data_dir)
         old_head = queue[0] if queue else ""
 
         if action == "add" and cid:
@@ -612,28 +674,29 @@ def create_app():
         current["campaign_queue"] = queue
         current["target_campaign_id"] = new_head
         try:
-            save_settings(current)
+            save_settings(current, ctx.data_dir)
         except Exception as e:
             return jsonify({"error": f"Failed to save queue: {e}"}), 500
 
         if new_head != old_head:
-            if farmer.is_running:
-                state.request_switch()
-            elif new_head and _cookies_exist():
-                run_async(farmer.run())
+            if ctx.farmer.is_running:
+                ctx.state.request_switch()
+            elif new_head and _cookies_exist(ctx.data_dir) and ctx.auto_start:
+                run_async(ctx.farmer.run())
         return jsonify({"ok": True, "campaign_queue": queue, "target_campaign_id": new_head})
 
     @app.route("/api/skip_campaign", methods=["POST"])
     def api_skip_campaign():
         data = request.get_json(force=True)
+        ctx = _ctx(data)
         cid = str(data.get("campaign_id") or "").strip()
         if not cid:
             return jsonify({"error": "campaign_id required"}), 400
         skip = bool(data.get("skip", True))
 
-        current = load_settings()
-        skipped = config.get_skipped_campaigns()
-        queue = config.get_campaign_queue()
+        current = load_settings(ctx.data_dir)
+        skipped = config.get_skipped_campaigns(ctx.data_dir)
+        queue = config.get_campaign_queue(ctx.data_dir)
 
         if skip:
             if cid not in skipped:
@@ -647,13 +710,13 @@ def create_app():
         current["campaign_queue"] = queue
         current["target_campaign_id"] = queue[0] if queue else ""
         try:
-            save_settings(current)
+            save_settings(current, ctx.data_dir)
         except Exception as e:
             return jsonify({"error": f"Failed to save settings: {e}"}), 500
-        farmer._settings_cache = None
+        ctx.farmer._settings_cache = None
 
-        if skip and farmer.is_running and str(farmer._active_campaign_id or "") == cid:
-            state.request_switch()
+        if skip and ctx.farmer.is_running and str(ctx.farmer._active_campaign_id or "") == cid:
+            ctx.state.request_switch()
         return jsonify({
             "ok": True,
             "skipped_campaigns": skipped,
@@ -663,12 +726,14 @@ def create_app():
 
     @app.route("/api/settings")
     def api_settings():
-        return jsonify(load_settings())
+        ctx = _ctx()
+        return jsonify(load_settings(ctx.data_dir))
 
     @app.route("/api/settings", methods=["POST"])
     def api_save_settings_route():
         data = request.get_json(force=True)
-        current = load_settings()
+        ctx = _ctx(data)
+        current = load_settings(ctx.data_dir)
         prev_games = current.get("target_games", "")
         prev_cid = current.get("target_campaign_id", "")
         prev_queue = list(current.get("campaign_queue") or [])
@@ -681,18 +746,18 @@ def create_app():
             current["campaign_queue"] = q
             current["target_campaign_id"] = q[0] if q else ""
         try:
-            save_settings(current)
+            save_settings(current, ctx.data_dir)
         except Exception as e:
             return jsonify({"error": f"Failed to save settings: {e}"}), 500
-        farmer._settings_cache = None
+        ctx.farmer._settings_cache = None
         if current.get("proxy", "") != prev_proxy:
-            farmer.client.set_proxy(current.get("proxy") or None)
-        if farmer.is_running and (
+            ctx.farmer.client.set_proxy(current.get("proxy") or None)
+        if ctx.farmer.is_running and (
             current.get("target_games", "") != prev_games
             or current.get("target_campaign_id", "") != prev_cid
             or list(current.get("campaign_queue") or []) != prev_queue
         ):
-            state.request_switch()
+            ctx.state.request_switch()
         return jsonify({"ok": True, "settings": current})
 
     @app.route("/api/test_proxy", methods=["POST"])
@@ -762,27 +827,30 @@ def create_app():
 
     @app.route("/api/lang")
     def api_lang():
-        lang = load_settings().get("language", "en")
+        ctx = _ctx()
+        lang = load_settings(ctx.data_dir).get("language", "en")
         return jsonify({"lang": lang if lang in SUPPORTED_LANG_CODES else "en"})
 
     @app.route("/api/set_lang/<lang>", methods=["POST"])
     def api_set_lang(lang):
         if lang not in SUPPORTED_LANG_CODES:
             return jsonify({"error": "unsupported language"}), 400
-        current = load_settings()
+        ctx = _ctx()
+        current = load_settings(ctx.data_dir)
         current["language"] = lang
         try:
-            save_settings(current)
+            save_settings(current, ctx.data_dir)
         except Exception as e:
             return jsonify({"error": f"Failed to save language: {e}"}), 500
         return jsonify({"ok": True, "lang": lang})
 
     @app.route("/api/cookies", methods=["POST", "DELETE"])
     def api_upload_cookies():
+        ctx = _ctx()
         if request.method == "DELETE":
-            if farmer.is_running:
-                state.request_stop()
-            for p in (config.DATA_DIR / "cookies.txt", config.COOKIES_FILE):
+            if ctx.farmer.is_running:
+                ctx.state.request_stop()
+            for p in (ctx.data_dir / "cookies.txt", ctx.data_dir / "cookies.json"):
                 try:
                     p.unlink(missing_ok=True)
                 except OSError:
@@ -797,6 +865,7 @@ def create_app():
             content = raw.decode("utf-8", errors="replace")
         else:
             data = request.get_json(silent=True) or {}
+            ctx = _ctx(data)
             content = data.get("content", "")
             if len(content.encode("utf-8")) > MAX_BYTES:
                 return jsonify({"ok": False, "error_code": "too_large"}), 400
@@ -805,17 +874,18 @@ def create_app():
         if not ok:
             return jsonify({"ok": False, "error_code": error_code}), 400
 
-        txt_path = config.DATA_DIR / "cookies.txt"
+        txt_path = ctx.data_dir / "cookies.txt"
         _atomic_write_text(txt_path, content.strip() + "\n", mode=0o600)
-        if farmer.is_running:
-            state.request_stop()
+        account_manager.set_auto_start(ctx.name, True)
+        if ctx.farmer.is_running:
+            ctx.state.request_stop()
             import time as _t
             for _ in range(20):
-                if not farmer.is_running:
+                if not ctx.farmer.is_running:
                     break
                 _t.sleep(0.1)
-        if not farmer.is_running:
-            run_async(farmer.run())
+        if not ctx.farmer.is_running:
+            run_async(ctx.farmer.run())
         return jsonify({"ok": True})
 
     return app

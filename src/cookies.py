@@ -47,16 +47,22 @@ def _parse_netscape_cookies(path):
         return {}, None
 
 
-def load_session_token():
+def _base_dir(data_dir=None):
+    from pathlib import Path
+    return Path(data_dir) if data_dir else config.DATA_DIR
+
+
+def load_session_token(data_dir=None):
     """Load session_token from cookies.json or cookies.txt.
 
     Returns:
         dict with "session_token" key, or None if not found.
     """
-    # JSON format (cookies.json)
-    if config.COOKIES_FILE.exists():
+    base = _base_dir(data_dir)
+    cookies_json = base / "cookies.json"
+    if cookies_json.exists():
         try:
-            data = json.loads(config.COOKIES_FILE.read_text())
+            data = json.loads(cookies_json.read_text())
             token = data.get("session_token")
             if token:
                 return {"session_token": token}
@@ -64,7 +70,7 @@ def load_session_token():
             logger.warning(f"Failed to parse cookies.json: {e}")
 
     # Netscape txt format (cookies.txt)
-    txt_file = config.DATA_DIR / "cookies.txt"
+    txt_file = base / "cookies.txt"
     if txt_file.exists():
         _, session_token = _parse_netscape_cookies(txt_file)
         if session_token:
@@ -73,13 +79,13 @@ def load_session_token():
     return None
 
 
-def load_cookie_header():
+def load_cookie_header(data_dir=None):
     """Load full cookie header string from cookies.txt for direct Cookie auth.
 
     Returns:
         str like "name1=value1; name2=value2" or None.
     """
-    txt_file = config.DATA_DIR / "cookies.txt"
+    txt_file = _base_dir(data_dir) / "cookies.txt"
     if txt_file.exists():
         cookies, _ = _parse_netscape_cookies(txt_file)
         if cookies:
@@ -87,12 +93,13 @@ def load_cookie_header():
     return None
 
 
-def get_token_string():
+def get_token_string(data_dir=None):
     """Load and return just the session_token string (or None)."""
-    cookies = load_session_token()
+    cookies = load_session_token(data_dir)
     return cookies.get("session_token") if cookies else None
 
 
-def cookies_exist():
+def cookies_exist(data_dir=None):
     """Check if any cookies file exists."""
-    return config.COOKIES_FILE.exists() or (config.DATA_DIR / "cookies.txt").exists()
+    base = _base_dir(data_dir)
+    return (base / "cookies.json").exists() or (base / "cookies.txt").exists()

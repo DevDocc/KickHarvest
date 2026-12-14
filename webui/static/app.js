@@ -20,7 +20,20 @@ async function loadLanguage(lang) {
     }
 }
 
-const state = { lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], target_games_raw: '', target_campaign_id: '', campaign_queue: [], skipped_campaigns: [], profile: null, stats: null, followed: [], lastLogCount: 0, lastLogKey: '', lastFilterKey: '', lastChannelsKey: '', lastCampaignsKey: '', lastProfileKey: '', lastFollowedKey: '' };
+const state = { account: '', accounts: [], cacheByAccount: {}, lang: 'en', dark_mode: true, proxy: '', mining_strategy: 'smart_priority', campaigns: {}, target_games: [], target_games_raw: '', target_campaign_id: '', campaign_queue: [], skipped_campaigns: [], profile: null, stats: null, followed: [], lastLogCount: 0, lastLogKey: '', lastFilterKey: '', lastChannelsKey: '', lastCampaignsKey: '', lastProfileKey: '', lastFollowedKey: '', lastAccountsKey: '' };
+
+// Automatically scope /api/* requests to the selected account
+const _origFetch = window.fetch.bind(window);
+window.fetch = function(input, init) {
+    if (typeof input === 'string' && input.startsWith('/api/') && state.account) {
+        const skip = input.startsWith('/api/accounts') || input.startsWith('/api/image_proxy') || input.startsWith('/api/health') || input.startsWith('/api/version');
+        if (!skip) {
+            const sep = input.includes('?') ? '&' : '?';
+            input = `${input}${sep}account=${encodeURIComponent(state.account)}`;
+        }
+    }
+    return _origFetch(input, init);
+};
 const t = (key, r = {}) => { let s = i18n[state.lang]?.[key] || i18n.en[key] || key; Object.entries(r).forEach(([k,v]) => s = s.replaceAll(`{${k}}`, v)); return s; };
 
 function applyI18n() {
@@ -128,9 +141,16 @@ async function fetchAndDisplayVersion() {
 fetchAndDisplayVersion();
 
 async function fetchStatus() {
+    const reqAcc = state.account;
     try {
         const r = await fetch('/api/status'); if (!r.ok) return;
         const d = await r.json();
+        if (reqAcc && state.account !== reqAcc) return;
+        if (d.account && !state.account) state.account = d.account;
+        if (Array.isArray(d.accounts)) {
+            state.accounts = d.accounts;
+            renderAccounts();
+        }
         const prevCid = state.target_campaign_id;
         const prevQueue = (state.campaign_queue || []).join(',');
         const prevSkipped = (state.skipped_campaigns || []).join(',');
@@ -158,11 +178,21 @@ async function fetchStatus() {
         const running = d.farmer?.status === 'RUNNING';
         document.getElementById('status-text').textContent = running ? t('header.running') : t('header.stopped');
         document.getElementById('status-text').className = running ? 'status-running' : 'status-stopped';
+        const hToggle = document.getElementById('header-toggle-btn');
+        if (hToggle) {
+            hToggle.textContent = running ? 'Pause' : 'Start';
+            hToggle.classList.toggle('primary', !running);
+        }
 
         // Cookie status
         const cs = document.getElementById('cookie-status');
-        cs.textContent = d.authenticated ? t('main.cookies.valid') : t('main.cookies.invalid');
-        cs.className = 'cookie-status ' + (d.authenticated ? 'valid' : 'invalid');
+        if (d.farmer?.network_error) {
+            cs.textContent = d.farmer.network_error;
+            cs.className = 'cookie-status invalid';
+        } else {
+            cs.textContent = d.authenticated ? t('main.cookies.valid') : t('main.cookies.invalid');
+            cs.className = 'cookie-status ' + (d.authenticated ? 'valid' : 'invalid');
+        }
 
         // Channels
         state.ratings = d.ratings || {};
@@ -193,10 +223,155 @@ async function fetchStatus() {
     } catch (e) { console.warn('fetchStatus:', e); }
 }
 
+function saveAccountCache(accName) {
+    if (!accName) return;
+    state.cacheByAccount[accName] = {
+        farmer: state.farmer,
+        target_games: state.target_games,
+        target_campaign_id: state.target_campaign_id,
+        campaign_queue: state.campaign_queue,
+        skipped_campaigns: state.skipped_campaigns,
+        campaigns: state.campaigns,
+        profile: state.profile,
+        followed: state.followed,
+        stats: state.stats,
+        ratings: state.ratings,
+    };
+}
+
+function switchAccount(name) {
+    if (!name || name === state.account) return;
+    saveAccountCache(state.account);
+
+    state.account = name;
+    const cached = state.cacheByAccount[name];
+    state.farmer = cached?.farmer || null;
+    state.target_games = cached?.target_games || [];
+    state.target_campaign_id = cached?.target_campaign_id || '';
+    state.campaign_queue = cached?.campaign_queue || [];
+    state.skipped_campaigns = cached?.skipped_campaigns || [];
+    state.campaigns = cached?.campaigns || {};
+    state.profile = cached?.profile || null;
+    state.followed = cached?.followed || [];
+    state.stats = cached?.stats || null;
+    state.ratings = cached?.ratings || {};
+
+    state.lastLogKey = '';
+    state.lastFilterKey = '';
+    state.lastChannelsKey = '';
+    state.lastCampaignsKey = '';
+    state.lastProfileKey = '';
+    state.lastFollowedKey = '';
+    state.lastAccountsKey = '';
+
+    renderAccounts();
+    renderTargetFilter();
+    renderSessionStats();
+    renderChannels(state.farmer?.priorities || []);
+    if (state.profile) renderProfile();
+    renderProgress();
+    renderInventory();
+    if (state.farmer?.logs) renderLogs(state.farmer.logs);
+
+    // Sync selection and refresh all panels in parallel
+    fetch('/api/accounts', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action: 'select', name}),
+    }).catch(() => {});
+    fetchSettings();
+    fetchStatus();
+    fetchCampaigns(true);
+    fetchProfile(true);
+    fetchFollowed(true);
+}
+
+async function addAccountPrompt() {
+    const name = prompt('Enter Kick account name (e.g. ChurroNinja):');
+    if (!name || !name.trim()) return;
+    try {
+        const r = await fetch('/api/accounts', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({action: 'add', name: name.trim()}),
+        });
+        if (r.ok) {
+            const d = await r.json();
+            state.account = '';
+            await switchAccount(d.active_account || name.trim());
+        } else {
+            const err = await r.json().catch(() => ({}));
+            alert(err.error || 'Failed to add account');
+        }
+    } catch (e) { console.warn('addAccount:', e); }
+}
+
+function renderAccounts() {
+    const bar = document.getElementById('account-bar');
+    const settingsList = document.getElementById('settings-accounts-list');
+    const key = (state.accounts || []).map(a => `${a.name}:${a.running}:${a.authenticated}:${a.name === state.account}`).join('|');
+    if (key === state.lastAccountsKey) return;
+    state.lastAccountsKey = key;
+
+    if (bar) {
+        bar.innerHTML = '';
+        (state.accounts || []).forEach(acc => {
+            const btn = el('button', {
+                type: 'button',
+                class: 'account-pill' + (acc.name === state.account ? ' active' : ''),
+                title: acc.authenticated ? (acc.running ? 'Running' : 'Paused') : 'No cookies uploaded yet',
+            });
+            btn.appendChild(el('span', {class: 'account-dot' + (acc.running ? ' running' : '')}));
+            btn.appendChild(el('span', {}, acc.name));
+            btn.onclick = () => switchAccount(acc.name);
+            bar.appendChild(btn);
+        });
+    }
+
+    if (settingsList) {
+        settingsList.innerHTML = '';
+        const list = state.accounts || [];
+        list.forEach(acc => {
+            const wrap = el('div', {class: 'account-pill' + (acc.name === state.account ? ' active' : ''), style: 'border:1px solid var(--border-color);'});
+            wrap.appendChild(el('span', {class: 'account-dot' + (acc.running ? ' running' : '')}));
+            const lbl = el('span', {style: 'cursor:pointer;'}, acc.name);
+            lbl.onclick = () => switchAccount(acc.name);
+            wrap.appendChild(lbl);
+            if (list.length > 1) {
+                const del = el('button', {type: 'button', class: 'q-btn q-remove', title: 'Remove account'}, '×');
+                del.onclick = async (e) => {
+                    e.stopPropagation();
+                    if (!confirm(`Remove account ${acc.name}?`)) return;
+                    const r = await fetch('/api/accounts', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({action: 'delete', name: acc.name}),
+                    });
+                    if (r.ok) {
+                        const d = await r.json();
+                        state.accounts = d.accounts || [];
+                        if (state.account === acc.name) {
+                            state.account = '';
+                            await switchAccount(d.active_account);
+                        } else {
+                            state.lastAccountsKey = '';
+                            renderAccounts();
+                        }
+                    }
+                };
+                wrap.appendChild(del);
+            }
+            settingsList.appendChild(wrap);
+        });
+    }
+}
+
 async function fetchCampaigns(force = false) {
+    const reqAcc = state.account;
     try {
         const r = await fetch('/api/campaigns'); if (!r.ok) return;
         const d = await r.json();
+        if (reqAcc && state.account !== reqAcc) return;
         const key = JSON.stringify(d.campaigns || []);
         if (!force && key === state.lastCampaignsKey) return;
         state.lastCampaignsKey = key;
@@ -209,10 +384,12 @@ async function fetchCampaigns(force = false) {
 }
 
 async function fetchProfile(force = false) {
+    const reqAcc = state.account;
     try {
         const r = await fetch('/api/profile');
         if (!r.ok) return;
         const p = await r.json();
+        if (reqAcc && state.account !== reqAcc) return;
         const key = JSON.stringify(p);
         if (!force && key === state.lastProfileKey) return;
         state.lastProfileKey = key;
@@ -253,10 +430,12 @@ function renderSessionStats() {
 }
 
 async function fetchFollowed(force = false) {
+    const reqAcc = state.account;
     try {
         const r = await fetch('/api/followed');
         if (!r.ok) return;
         const d = await r.json();
+        if (reqAcc && state.account !== reqAcc) return;
         const list = d.channels || [];
         const key = JSON.stringify(list);
         if (!force && key === state.lastFollowedKey) return;
@@ -1234,12 +1413,43 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
+    // Add account in Settings
+    const newAccInput = document.getElementById('new-account-input');
+    const addAccBtn = document.getElementById('add-account-btn');
+    if (addAccBtn && newAccInput) {
+        const submitAcc = async () => {
+            const name = newAccInput.value.trim();
+            if (!name) return;
+            const r = await fetch('/api/accounts', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({action: 'add', name}),
+            });
+            if (r.ok) {
+                const d = await r.json();
+                newAccInput.value = '';
+                state.accounts = d.accounts || [];
+                state.account = '';
+                await switchAccount(d.active_account || name);
+            } else {
+                const err = await r.json().catch(() => ({}));
+                alert(err.error || 'Invalid account name (letters, numbers, _ or -)');
+            }
+        };
+        addAccBtn.addEventListener('click', submitAcc);
+        newAccInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitAcc(); });
+    }
+
     // Refresh button
     document.getElementById('btn-refresh-campaigns')?.addEventListener('click', () => { fetchCampaigns(true); fetchProfile(true); fetchFollowed(true); });
 
     // Start/Stop
     document.getElementById('start-btn')?.addEventListener('click', () => fetch('/api/start', {method:'POST'}).then(fetchStatus));
     document.getElementById('stop-btn')?.addEventListener('click', () => fetch('/api/stop_farmer', {method:'POST'}).then(fetchStatus));
+    document.getElementById('header-toggle-btn')?.addEventListener('click', () => {
+        const running = state.farmer?.status === 'RUNNING';
+        fetch(running ? '/api/stop_farmer' : '/api/start', {method:'POST'}).then(fetchStatus);
+    });
     document.getElementById('reload-btn')?.addEventListener('click', () => { fetchStatus(); fetchCampaigns(true); fetchProfile(true); fetchFollowed(true); });
 
     // Inventory filters
@@ -1260,6 +1470,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Initial fetch (load English fallback + saved language before first render)
     await loadLanguage('en');
+    try {
+        const accRes = await fetch('/api/accounts');
+        if (accRes.ok) {
+            const accData = await accRes.json();
+            state.account = accData.active_account || '';
+            state.accounts = accData.accounts || [];
+            renderAccounts();
+        }
+    } catch (e) {}
     await fetchSettings();
     applyI18n();
     fetchStatus().then(() => fetchCampaigns(true));
